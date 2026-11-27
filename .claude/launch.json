@@ -24,6 +24,18 @@
       "port": 8778
     },
     {
+      "name": "hearthvale",
+      "runtimeExecutable": "python",
+      "runtimeArgs": [
+        "-m",
+        "http.server",
+        "8090",
+        "--directory",
+        "../Hearthvale/dist"
+      ],
+      "port": 8090
+    },
+    {
       "name": "dashboard-8081",
       "runtimeExecutable": "python",
       "runtimeArgs": [
