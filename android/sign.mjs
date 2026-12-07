@@ -4,7 +4,7 @@
 // The first time it sets itself up in ~/.dashboard-android (outside Drive, so the key never syncs):
 // a JDK (Eclipse Temurin 17), Google's apksig library, and a signing key with a random password.
 // Then: the latest unsigned build from the android-builds branch, signed, checked, and copied to
-// My Drive/Dashboard widgets/. Never prints the password.
+// the Dashboard widgets folder next to this repo (My Drive/Projects/). Never prints the password.
 
 import { existsSync, mkdirSync, readFileSync, writeFileSync, readdirSync, copyFileSync } from 'node:fs';
 import { homedir } from 'node:os';

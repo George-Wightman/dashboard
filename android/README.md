@@ -42,5 +42,5 @@ It's signed on the laptop, with a key that never leaves it (`~/.dashboard-androi
     node android/sign.mjs
 
 which downloads the latest unsigned build, signs it, and puts `Dashboard widgets.apk` in Google Drive
-(`My Drive/Dashboard widgets/`). On the phone: open it from Drive, allow installs from Drive once, and
+(`My Drive/Projects/Dashboard widgets/`, next to this repo). On the phone: open it from Drive, allow installs from Drive once, and
 install. A newer build installs over the last (same key, higher version).

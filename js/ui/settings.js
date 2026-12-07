@@ -98,7 +98,7 @@ function widgetsGroup(ctx) {
   const ready = !!widgetsLink(ctx.store.doc());
   return h('details', { class: 'group' }, h('summary', {}, 'Phone widgets', h('span', { class: 'muted' }, ready ? ' · ready to connect' : ' · not set up')),
     h('p', { class: 'note' }, ready
-      ? 'Widgets for your home screen: today as a short calendar, and Fuel, Hebrew, Body, Goals, Countdown and This week. Install the Dashboard widgets app (Google Drive → Dashboard widgets), then tap Connect here on the phone. Tapping a widget opens its tile here, big.'
+      ? 'Widgets for your home screen: today as a short calendar, and Fuel, Hebrew, Body, Goals, Countdown and This week. Install the Dashboard widgets app (Google Drive → Projects → Dashboard widgets), then tap Connect here on the phone. Tapping a widget opens its tile here, big.'
       : 'Ask Claude to set up the phone widgets.'),
     ready ? h('div', { class: 'buttons' }, h('button', { class: 'btn', type: 'button', onclick: () => {
       const link = widgetsLink(ctx.store.doc());
