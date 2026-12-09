@@ -124,3 +124,29 @@ test('merging the plan\'s addition is what the plan shows', () => {
   const plan = planImport({ money: ledger(), rules, statements: [natwest, invest] });
   assert.deepEqual(mergeMoney(ledger(), plan.add), plan.after);
 });
+
+test('learning from Claude: a statement overlapping his days teaches shop names, EverUp shops and payees', () => {
+  const m = ledger();
+  m.days['2026-11-20'] = { 'local-travel': 400, groceries: 2000 };
+  m.places['2026-11-20'] = { 'local-travel': { 'City buses': 400 }, groceries: { 'Acme Foods': 2000 } };
+  m.income.push({ day: '2026-11-21', amount: 1500, kind: 'other', oneOff: true, note: 'From Sam' });
+  const st = [
+    card([
+      { day: '2026-11-20', merchant: 'City-Verkehr', type: 'Purchase', amount: 150 },
+      { day: '2026-11-20', merchant: 'City-Verkehr', type: 'Purchase', amount: 250 },
+      { day: '2026-11-20', merchant: 'www.everup.uk*EUP', type: 'Purchase', amount: 2000 },
+      { day: '2026-12-03', merchant: 'City-Verkehr', type: 'Purchase', amount: 250 },
+      { day: '2026-12-04', merchant: 'www.everup.uk*EUP', type: 'Purchase', amount: 1000 },
+    ], '2026-11-15'),
+    { kind: 'natwest', from: '2026-11-15', to: '2026-12-31', ok: true, opening: 0, closing: 1500, lines: [{ day: '2026-11-21', text: 'Automated Credit SAM JONES PRESENT FP', amount: 1500 }] },
+  ];
+  const plan = planImport({ money: m, rules, statements: st });
+  assert.deepEqual(plan.learned.shops, [{ merchant: 'City-Verkehr', place: 'City buses', cat: 'local-travel' }]);
+  assert.deepEqual(plan.learned.everup, [{ place: 'Acme Foods', cat: 'groceries' }]);
+  assert.deepEqual(plan.learned.payees, [{ text: 'Automated Credit SAM JONES PRESENT FP', rule: { kind: 'other', oneOff: true, note: 'From Sam' } }]);
+  assert.deepEqual(plan.add.sources['2026-12-03'].t212.places, { 'local-travel': { 'City buses': 250 } });
+  assert.deepEqual(plan.toSort.map((r) => r.ask), ['everup']);
+  assert.deepEqual(plan.rules.everup, [{ place: 'Acme Foods', cat: 'groceries' }]);
+  const answers = { [plan.toSort[0].id]: { cat: 'shopping', place: 'Big Shop' } };
+  assert.deepEqual(rulesAfter(rules, plan, answers).everup.map((e) => e.place), ['Big Shop', 'Acme Foods']);
+});

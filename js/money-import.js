@@ -8,7 +8,7 @@
 
 import { addDays, daysInMonth } from './dates.js';
 import { mergeMoney, emptyMoney, monthActuals } from './money.js';
-import { keyOf, payeeKey, shopFor, payeeFor, withShop, withPayee } from './money-rules.js';
+import { keyOf, payeeKey, shopFor, payeeFor, withShop, withPayee, withEverUp } from './money-rules.js';
 
 export const BIG = 15000; // an unknown line over £150 is always asked about
 const SOURCE = { 't212-card': 't212', 't212-invest': 't212', natwest: 'natwest' };
@@ -93,7 +93,10 @@ export function planImport({ statements, money, rules, answers = {}, natwestBala
   const stretch = (kind) => good.find((g) => g.s.kind === kind);
   const inside = (line) => { const g = good.find((x) => x.s === line.file); return g && line.day >= g.from && line.day <= g.to; };
 
-  const all = linesOf(good.map((g) => g.s)).filter(inside);
+  const every = linesOf(good.map((g) => g.s));
+  const all = every.filter(inside);
+  const learned = cut ? learnFromClaude(every.filter((l) => l.day <= cut), base, rules) : { shops: [], payees: [], everup: [] };
+  rules = applyLearned(rules, learned);
   const sorted = [], toSort = [];
   for (const line of all) {
     const r = sortLine(line, rules, answers[line.id]);
@@ -179,17 +182,72 @@ export function planImport({ statements, money, rules, answers = {}, natwestBala
     const a = monthActuals(base, m), b = monthActuals(after, m);
     return { month: m, before: { out: a.total, in: a.income + a.oneOff }, after: { out: b.total, in: b.income + b.oneOff } };
   }).filter((c) => c.before.out !== c.after.out || c.before.in !== c.after.in);
-  return { add, after, files, sorted, toSort, skipped: cut, balance, changes };
+  return { add, after, files, sorted, toSort, skipped: cut, balance, changes, learned, rules };
+}
+
+// What Claude's sorting of the same days teaches: a line on a day Claude already wrote, whose
+// amount matches exactly one place that day (and isn't already a rule), says what that shop or payee
+// is. Card lines group by merchant and day first (two coffees, one place). EverUp lines name the shops
+// his gift cards go to; bank money in matching his income names the payee as pay or other money.
+export function learnFromClaude(lines, money, rules) {
+  const shops = [], payees = [], everup = [];
+  const seen = new Set();
+  const groups = {};
+  for (const l of lines) {
+    if (l.kind === 'card' && l.type !== 'Purchase') continue;
+    const k = `${l.kind}|${l.day}|${l.kind === 'card' ? keyOf(l.text) : payeeKey(l.text)}|${l.kind === 'card' && isEverUp(l.text) ? l.amount : ''}`;
+    const g = (groups[k] ??= { ...l, amount: 0 });
+    g.amount += l.amount;
+  }
+  for (const g of Object.values(groups)) {
+    const day = money.places?.[g.day] ?? {};
+    const spent = g.kind === 'bank' ? -g.amount : g.amount;
+    const hits = [];
+    for (const [cat, ps] of Object.entries(day)) for (const [place, v] of Object.entries(ps)) if (v === spent) hits.push({ place, cat });
+    if (g.kind === 'card') {
+      if (hits.length !== 1) continue;
+      if (isEverUp(g.text)) { everup.push(hits[0]); continue; }
+      const k = keyOf(g.text);
+      if (!k || rules.shops[k] || seen.has(k)) continue;
+      seen.add(k);
+      shops.push({ merchant: g.text, ...hits[0] });
+    } else {
+      const k = payeeKey(g.text);
+      if (!k || rules.payees[k] || seen.has(`p:${k}`) || isOwnTransfer(g.text)) continue;
+      if (g.amount > 0) {
+        const inc = (money.income ?? []).filter((i) => i.day === g.day && i.amount === g.amount);
+        if (inc.length !== 1) continue;
+        seen.add(`p:${k}`);
+        payees.push({ text: g.text, rule: { kind: inc[0].kind === 'pay' ? 'pay' : 'other', ...(inc[0].oneOff ? { oneOff: true } : {}), ...(inc[0].note ? { note: inc[0].note } : {}) } });
+      } else if (hits.length === 1) {
+        seen.add(`p:${k}`);
+        payees.push({ text: g.text, rule: { kind: 'spend', ...hits[0] } });
+      }
+    }
+  }
+  return { shops, payees, everup };
+}
+
+function applyLearned(rules, learned) {
+  let out = rules;
+  for (const s of learned.shops) out = withShop(out, s.merchant, s);
+  for (const p of learned.payees) out = withPayee(out, p.text, p.rule);
+  // The shops EverUp cards went to, the most frequent last so it ends up first.
+  const n = {};
+  for (const e of learned.everup) n[e.place] = { ...e, count: (n[e.place]?.count ?? 0) + 1 };
+  for (const e of Object.values(n).sort((a, b) => a.count - b.count)) out = withEverUp(out, e);
+  return out;
 }
 
 // His rules with the answers he asked to keep ("always").
 export function rulesAfter(rules, plan, answers) {
-  let out = rules;
+  let out = plan.rules ?? rules;
   for (const row of [...plan.sorted, ...plan.toSort]) {
     const a = answers[row.id];
+    if (a?.cat && row.kind === 'card' && isEverUp(row.text)) { out = withEverUp(out, { place: a.place || 'EverUp gift card', cat: a.cat }); continue; }
     if (!a?.always) continue;
     if (row.kind === 'card') {
-      if (a.cat && !isEverUp(row.text)) out = withShop(out, row.text, { place: a.place || placeName(row.text), cat: a.cat });
+      if (a.cat) out = withShop(out, row.text, { place: a.place || placeName(row.text), cat: a.cat });
     } else if (a.transfer) out = withPayee(out, row.raw ?? row.text, { kind: 'transfer' });
     else if (a.income) out = withPayee(out, row.raw ?? row.text, { kind: a.income, ...(a.oneOff ? { oneOff: true } : {}), ...(a.note ? { note: a.note } : {}) });
     else if (a.cat) out = withPayee(out, row.raw ?? row.text, { kind: 'spend', cat: a.cat, place: a.place || row.text });

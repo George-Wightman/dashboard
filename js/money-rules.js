@@ -20,6 +20,7 @@ export function validRules(r) {
   if (!r || typeof r !== 'object' || r.v !== 1) return false;
   if (!r.shops || typeof r.shops !== 'object' || !r.payees || typeof r.payees !== 'object') return false;
   if (!Object.values(r.shops).every((s) => s && name(s.place) && isCat(s.cat))) return false;
+  if (r.everup != null && !(Array.isArray(r.everup) && r.everup.every((s) => s && name(s.place) && isCat(s.cat)))) return false;
   return Object.values(r.payees).every((p) => p && PAYEE_KINDS.includes(p.kind)
     && (p.kind !== 'spend' || (name(p.place) && isCat(p.cat)))
     && (p.oneOff == null || typeof p.oneOff === 'boolean') && (p.note == null || typeof p.note === 'string'));
@@ -75,6 +76,12 @@ export function payeeFor(rules, text) {
 export function withShop(rules, merchant, { place, cat }) {
   const out = structuredClone(rules);
   out.shops[keyOf(merchant)] = { place: String(place).trim(), cat };
+  return out;
+}
+// The shops his EverUp gift cards were for, most recent first: offered as one-tap answers.
+export function withEverUp(rules, { place, cat }) {
+  const out = structuredClone(rules);
+  out.everup = [{ place: String(place).trim(), cat }, ...(out.everup ?? []).filter((s) => s.place !== String(place).trim())].slice(0, 8);
   return out;
 }
 export function withoutShop(rules, key) {
