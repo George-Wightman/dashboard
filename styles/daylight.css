@@ -655,6 +655,11 @@ dialog.hebrew-log { width: min(400px, calc(100vw - 24px)); height: auto; margin:
   .sheet .big-section, .sheet .fuel-day, .sheet .big > .review-plan { break-inside: avoid; }
   /* A year of weeks, or a wide table, reads across the whole sheet. */
   .sheet .big-section:has(.year-grid), .sheet .big-section:has(.big-table.pr-board) { column-span: all; }
+  /* Forecast to London: the answer held on the left while the assumptions scroll on the right, so a
+     slider's effect shows on the chart as he drags it (the small pinned line isn't needed here). */
+  .sheet .big.fc-page { display: grid; columns: auto; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 36px; align-items: start; }
+  .sheet .fc-page > .fc-side { position: sticky; top: 0; display: flex; flex-direction: column; gap: 18px; }
+  .sheet .fc-page .fc-pin { display: none; }
 }
 .history.big .grid { grid-template-columns: repeat(7, minmax(1.6rem, 2.6rem)); }
 .history.big .cell { aspect-ratio: 1; height: auto; }

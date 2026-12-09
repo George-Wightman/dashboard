@@ -64,7 +64,9 @@ function slider({ label, value, min, max, step, fmt, note, onInput, onChange }) 
   return h('div', { class: 'fc-row' }, h('span', { class: 'fc-label' }, label, note ? h('small', {}, note) : null), input, val);
 }
 
-export function forecastBlock(ctx, money, doc, today) {
+// The forecast in two parts for its own page (js/ui/money.js renderForecastBig): the answer (the
+// numbers and the chart) and the assumptions (presets and sliders), always open beside it.
+export function forecastParts(ctx, money, doc, today) {
   const s = structuredClone(forecastSettings(money, doc));
   const avg = statementAverage(money);
   const split = statementSplit(money, doc);
@@ -74,7 +76,7 @@ export function forecastBlock(ctx, money, doc, today) {
   const pay = (hours) => Math.round((hours * WEEKS_A_MONTH * (hs.pay.rate ?? 0) * (1 + hs.pay.holidayPct / 100)) * (hs.ratio ?? 1) * 100);
   const run = (hours) => runForecast({ money, doc, today, settings: s, hours });
   const first = run(s.hours);
-  if (!first) return h('p', { class: 'muted' }, 'Needs a balance from a statement to start from.');
+  if (!first) return { answer: h('p', { class: 'muted' }, 'Needs a balance from a statement to start from.'), assumptions: null };
   const record = (x) => ({
     status: 'active', hours: x.hours, spend: x.spend, away: x.away, flights: x.flights,
     oneOffs: x.oneOffs.filter((o) => !o.mine).map((o) => ({ id: o.id, on: o.on, amount: o.amount, month: o.month })),
@@ -90,15 +92,12 @@ export function forecastBlock(ctx, money, doc, today) {
     ctx.render();
   };
   const presetNote = h('small', { class: 'muted fc-preset-note' });
-  const presetName = () => matchingPreset(s, presets)?.label ?? 'your own mix';
   const presetBtns = presets.map((p) => h('button', { type: 'button', class: 'dl-btn', 'aria-pressed': 'false', title: p.note ?? '', onclick: () => choose(p) }, p.label));
   const markPreset = () => {
     const on = matchingPreset(s, presets);
     presetBtns.forEach((b, i) => b.setAttribute('aria-pressed', String(presets[i] === on)));
     presetNote.textContent = on ? (on.note ?? '') : 'Your own mix: tap a preset to set your spending to it.';
-    for (const el of foldNotes) el.textContent = ` · ${presetName()}, ${hrs(s.hours)} a week`;
   };
-  const foldNotes = [];
   markPreset();
 
   const answer = h('div', {});
@@ -167,13 +166,9 @@ export function forecastBlock(ctx, money, doc, today) {
       months.map((m) => h('option', { value: m, selected: m === add.month }, monthName(m)))),
     addBtn);
 
-  const foldNote = h('small', { class: 'muted fc-fold-note' });
-  foldNotes.push(foldNote);
-  markPreset();
-  return h('div', { class: 'fc' },
-    answer,
-    h('details', { class: 'mo-fold fc-fold', open: !!ctx.ui.forecastOpen, ontoggle: (e) => { ctx.ui.forecastOpen = e.target.open; } },
-      h('summary', {}, 'Change the assumptions', foldNote),
+  return {
+    answer: h('div', { class: 'fc' }, answer),
+    assumptions: h('div', { class: 'fc fc-assume' },
       h('div', { class: 'fc-presets' },
         h('div', { class: 'mo-seg', role: 'group', 'aria-label': 'Forecast presets' }, presetBtns),
         presetNote),
@@ -198,5 +193,6 @@ export function forecastBlock(ctx, money, doc, today) {
         onInput: live((v) => { s.flights.price = v * 100; }), onChange: keep((v) => { s.flights.price = v * 100; }) }),
       h('h4', { class: 'mo-sub' }, 'One-offs'),
       s.oneOffs.map(oneOffRow),
-      addOneOff)));
+      addOneOff)),
+  };
 }

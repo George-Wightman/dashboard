@@ -11,7 +11,7 @@ import { bigSection } from './big.js';
 import { shortDate, shortWeekday, addDays, daysInMonth } from '../dates.js';
 import { moneySummary, compare, gbp, startDay, START_ID, categoryLabel, inOut, wherePlaces, isCovered, UNNAMED, ONE_OFF_CATS, lastCovered } from '../money.js';
 import { hoursSummary, ordinal, periodEndId, prevMonth, payslipId } from '../hours.js';
-import { forecastBlock } from './forecast.js';
+import { forecastParts } from './forecast.js';
 import { addStatementsButton, importView, moveConfirm, moveSelect, shopsBlock, undoLine } from './statements.js';
 
 const signed = (p) => `${p > 0 ? '+' : ''}${gbp(p)}`;
@@ -352,7 +352,8 @@ export function renderPayBig(ctx) {
     bigSection('Hours', hoursBlock(ctx, doc, today)));
 }
 
-// Forecast ⤢: the sliders, presets, one-offs and Salzburg rate; the London start date; plan lines.
+// Forecast ⤢: the answer and the chart, the London start date and plan lines on the left (held in
+// view on a laptop); the assumptions, always open, on the right. Stacked on a phone.
 export function renderForecastBig(ctx) {
   const doc = ctx.store.doc();
   const today = ctx.store.today();
@@ -360,12 +361,14 @@ export function renderForecastBig(ctx) {
   const io = money ? inOut(money) : null;
   const start = startDay(doc);
   const setStart = (v) => ctx.store.putCalendar(START_ID, { status: 'active', day: v }, 'me');
-  return h('div', { class: 'big money' },
-    io ? bigSection('Month by month to the start date', forecastBlock(ctx, money, doc, today))
-      : h('p', { class: 'mo-empty' }, 'The forecast starts from your statements: add them under Spending.'),
-    bigSection('Settings',
-      h('label', { class: 'mo-start' }, 'London start date ', dateBox({ value: start, label: 'London start date', save: setStart })),
-      money?.plan?.length ? h('ul', { class: 'mo-list' }, money.plan.map((p) => h('li', {}, `${monthName(p.month, true)} · ${p.label} · ${p.kind === 'income' ? '+' : '−'}${gbp(p.amount)}${p.cat ? ` (${categoryLabel(p.cat)})` : ''}`))) : null));
+  const parts = io ? forecastParts(ctx, money, doc, today) : null;
+  const settings = bigSection('Settings',
+    h('label', { class: 'mo-start' }, 'London start date ', dateBox({ value: start, label: 'London start date', save: setStart })),
+    money?.plan?.length ? h('ul', { class: 'mo-list' }, money.plan.map((p) => h('li', {}, `${monthName(p.month, true)} · ${p.label} · ${p.kind === 'income' ? '+' : '−'}${gbp(p.amount)}${p.cat ? ` (${categoryLabel(p.cat)})` : ''}`))) : null);
+  if (!parts) return h('div', { class: 'big money' }, h('p', { class: 'mo-empty' }, 'The forecast starts from your statements: add them under Spending.'), settings);
+  return h('div', { class: 'big money fc-page' },
+    h('div', { class: 'fc-side' }, bigSection('Month by month to the start date', parts.answer), settings),
+    parts.assumptions ? h('div', { class: 'fc-main' }, bigSection('Assumptions', parts.assumptions)) : null);
 }
 
 // Spending ⤢: adding statements and Undo, in and out, by category, Compare, Shops.
