@@ -55,6 +55,7 @@ export function validMoney(m) {
   if (!Array.isArray(m.plan) || !m.plan.every((p) => p && MONTH.test(p.month ?? '') && pence(p.amount) && ['spend', 'income'].includes(p.kind) && typeof p.label === 'string' && (p.cat == null || CATEGORY_IDS.includes(p.cat)))) return false;
   if (!Array.isArray(m.covered) || !m.covered.every((c) => c && DAY.test(c.from ?? '') && DAY.test(c.to ?? '') && c.from <= c.to)) return false;
   if (m.since != null && !DAY.test(m.since)) return false;
+  if (m.appFrom != null && !DAY.test(m.appFrom)) return false;
   if (!validForecast(m.forecast)) return false;
   if (m.sources != null) {
     if (typeof m.sources !== 'object') return false;
@@ -362,6 +363,7 @@ export function mergeMoney(base, add) {
     const last = out.covered.at(-1);
     if (last && r.from <= addDays(last.to, 1)) { if (r.to > last.to) last.to = r.to; } else out.covered.push({ ...r });
   }
+  if (add.appFrom && !out.appFrom) out.appFrom = add.appFrom;
   if (add.since !== undefined) { if (add.since) out.since = add.since; else delete out.since; }
   if (add.forecast !== undefined) { if (add.forecast) out.forecast = add.forecast; else delete out.forecast; }
   out.updated = add.updated ?? out.updated;
