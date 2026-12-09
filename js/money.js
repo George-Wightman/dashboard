@@ -29,6 +29,10 @@ export const CATEGORIES = [
   { id: 'other', label: 'Other' },
 ];
 export const CATEGORY_IDS = CATEGORIES.map((c) => c.id);
+// The statements the app reads itself (js/statements.js): a day's spending is kept per statement in
+// `sources`, so importing one never wipes what another put on the same day. `days` and `places` stay
+// the sums, so everything that reads the ledger reads it as before.
+export const SOURCES = ['t212', 'natwest'];
 // Big things bought once (the car): shown apart, never averaged into a month.
 export const ONE_OFF_CATS = CATEGORIES.filter((c) => c.oneOff).map((c) => c.id);
 export const categoryLabel = (id) => CATEGORIES.find((c) => c.id === id)?.label ?? id;
@@ -46,21 +50,38 @@ export function validMoney(m) {
     if (!DAY.test(day) || !cats || typeof cats !== 'object') return false;
     if (!Object.entries(cats).every(([c, v]) => CATEGORY_IDS.includes(c) && pence(v))) return false;
   }
-  if (!Array.isArray(m.income) || !m.income.every((i) => i && DAY.test(i.day ?? '') && pence(i.amount) && ['pay', 'refund', 'other'].includes(i.kind))) return false;
+  if (!Array.isArray(m.income) || !m.income.every((i) => i && DAY.test(i.day ?? '') && pence(i.amount) && ['pay', 'refund', 'other'].includes(i.kind) && (i.source == null || SOURCES.includes(i.source)))) return false;
   if (!Array.isArray(m.balances) || !m.balances.every((b) => b && DAY.test(b.day ?? '') && pence(b.total))) return false;
   if (!Array.isArray(m.plan) || !m.plan.every((p) => p && MONTH.test(p.month ?? '') && pence(p.amount) && ['spend', 'income'].includes(p.kind) && typeof p.label === 'string' && (p.cat == null || CATEGORY_IDS.includes(p.cat)))) return false;
   if (!Array.isArray(m.covered) || !m.covered.every((c) => c && DAY.test(c.from ?? '') && DAY.test(c.to ?? '') && c.from <= c.to)) return false;
   if (m.since != null && !DAY.test(m.since)) return false;
   if (!validForecast(m.forecast)) return false;
+  if (m.sources != null) {
+    if (typeof m.sources !== 'object') return false;
+    for (const [day, bySource] of Object.entries(m.sources)) {
+      if (!DAY.test(day) || !bySource || typeof bySource !== 'object') return false;
+      for (const [src, part] of Object.entries(bySource)) {
+        if (!SOURCES.includes(src) || !part || typeof part.cats !== 'object' || !part.cats) return false;
+        if (!Object.entries(part.cats).every(([c, v]) => CATEGORY_IDS.includes(c) && pence(v))) return false;
+        if (!validPlaces(part.places ?? {})) return false;
+      }
+    }
+  }
   if (m.places != null) {
     if (typeof m.places !== 'object') return false;
     for (const [day, cats] of Object.entries(m.places)) {
-      if (!DAY.test(day) || !cats || typeof cats !== 'object') return false;
-      for (const [c, ps] of Object.entries(cats)) {
-        if (!CATEGORY_IDS.includes(c) || !ps || typeof ps !== 'object') return false;
-        if (!Object.entries(ps).every(([name, v]) => name.trim() && pence(v))) return false;
-      }
+      if (!DAY.test(day) || !validPlaces(cats)) return false;
     }
+  }
+  return true;
+}
+
+// One day's places: category → place → pence.
+function validPlaces(cats) {
+  if (!cats || typeof cats !== 'object') return false;
+  for (const [c, ps] of Object.entries(cats)) {
+    if (!CATEGORY_IDS.includes(c) || !ps || typeof ps !== 'object') return false;
+    if (!Object.entries(ps).every(([name, v]) => name.trim() && pence(v))) return false;
   }
   return true;
 }
@@ -302,12 +323,30 @@ export const gbp = (p, { pennies = false } = {}) => {
 export function mergeMoney(base, add) {
   const out = structuredClone(base ?? emptyMoney());
   Object.assign(out.days, add.days ?? {});
-  // A day's places go with its spending: an imported day without them loses the old ones.
+  // A day's places go with its spending: an imported day without them loses the old ones. A day
+  // written whole (Claude's import) is no longer split by statement.
   for (const day of Object.keys(add.days ?? {})) {
     if (add.places?.[day]) (out.places ??= {})[day] = add.places[day];
     else if (out.places) delete out.places[day];
+    if (out.sources && !add.sources?.[day]) delete out.sources[day];
   }
-  const key = (i) => `${i.day}|${i.kind}|${i.amount}|${i.note ?? ''}`;
+  // The app's own imports: each statement's part of a day replaces only that part, then the day is
+  // the sum of its parts.
+  for (const [day, parts] of Object.entries(add.sources ?? {})) {
+    const mine = ((out.sources ??= {})[day] ??= {});
+    for (const [src, part] of Object.entries(parts)) mine[src] = structuredClone({ cats: part.cats ?? {}, places: part.places ?? {} });
+    const cats = {}, places = {};
+    for (const part of Object.values(mine)) {
+      for (const [c, v] of Object.entries(part.cats)) if (v) cats[c] = (cats[c] ?? 0) + v;
+      for (const [c, ps] of Object.entries(part.places)) for (const [p, v] of Object.entries(ps)) if (v) ((places[c] ??= {})[p] = (places[c][p] ?? 0) + v);
+    }
+    out.days[day] = cats;
+    if (Object.keys(places).length) (out.places ??= {})[day] = places;
+    else if (out.places) delete out.places[day];
+  }
+  // An app import's income replaces what the same statement brought in over the same days before.
+  for (const d of add.dropIncome ?? []) out.income = out.income.filter((i) => !(i.source === d.source && i.day >= d.from && i.day <= d.to));
+  const key = (i) => `${i.day}|${i.kind}|${i.amount}|${i.note ?? ''}|${i.source ?? ''}`;
   const income = new Map(out.income.map((i) => [key(i), i]));
   for (const i of add.income ?? []) income.set(key(i), i);
   out.income = [...income.values()].sort((x, y) => x.day.localeCompare(y.day));
