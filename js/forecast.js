@@ -122,9 +122,15 @@ function overlay(base, r) {
     spend: { ...base.spend, ...clean(r.spend) },
     away: { ...base.away, ...clean(r.away) },
     flights: { ...base.flights, ...clean(r.flights) },
-    oneOffs: base.oneOffs.map((o) => ({ ...o, ...(mine[o.id] ? pick(mine[o.id]) : {}) })),
+    oneOffs: [
+      ...base.oneOffs.map((o) => ({ ...o, ...(mine[o.id] ? pick(mine[o.id]) : {}) })),
+      // One-offs he added himself (js/ui/forecast.js), kept in his record so a new agreed forecast
+      // from Claude can't wipe them.
+      ...(Array.isArray(r.added) ? r.added : []).filter(validAdded).map((o) => ({ ...o, mine: true })),
+    ],
   };
 }
+const validAdded = (o) => o && typeof o.id === 'string' && typeof o.label === 'string' && o.label.trim() && Number.isInteger(o.amount) && /^\d{4}-\d{2}$/.test(o.month ?? '') && typeof o.on === 'boolean';
 
 // What the sliders show: the agreed settings with his changes on top.
 export function forecastSettings(money, doc) {

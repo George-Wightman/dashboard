@@ -37,7 +37,8 @@ import { chooseZoneRecord } from './travel.js';
 import { TILES_KEY, loadTiles, saveTiles, normalizeTiles } from './tiles.js';
 import { MAPS_KEY, loadCachedMaps, refreshMaps, ensureDayPlace } from './map/files.js';
 import { createBigStore, idbBackend } from './bigstore.js';
-import { loadCached, refreshFile } from './private.js';
+import { loadCached, refreshFile, saveCached } from './private.js';
+import { RULES_PATH, RULES_KEY, validRules } from './money-rules.js';
 import { MONEY_PATH, MONEY_KEY, validMoney } from './money.js';
 import { LONDON_PATH, LONDON_KEY, validLondon } from './london.js';
 import { LETTERS_PATH, LETTERS_KEY, validLetters } from './letter.js';
@@ -100,6 +101,7 @@ bigFiles.ready().then(() => {
 let mapsAt = 0;
 // Money's ledger and London's areas (js/private.js): private files too, read on the same half-hour beat.
 let money = loadCached(localStorage, MONEY_KEY, validMoney);
+let rules = loadCached(localStorage, RULES_KEY, validRules);
 let london = loadCached(localStorage, LONDON_KEY, validLondon);
 // The Sunday letters (js/letter.js), Claude's, null until there.
 let letters = loadCached(localStorage, LETTERS_KEY, validLetters);
@@ -181,6 +183,13 @@ const ctx = {
   maps: () => maps,
   // Money's ledger (js/money.js) and London's areas (js/london.js): null until the sync repo has them.
   money: () => money,
+  // His rules for sorting statements (js/money-rules.js), null until the first import writes them.
+  rules: () => rules,
+  // Changes the ledger and the rules in the sync repo (js/ui/statements.js): `change(money, rules)`
+  // gets the latest of both and returns { money?, rules? }. With `backup`, the ledger as it was is
+  // kept first in money-backup.json, for "Undo the import".
+  saveMoney: (opts) => saveMoney(opts),
+  undoMoneyImport: (at) => undoMoneyImport(at),
   london: () => london,
   letters: () => letters,
   setTiles(next) {
@@ -425,17 +434,57 @@ async function runMapSync() {
   // Each file on its own: one that can't be fetched keeps its cached copy without stopping the others
   // (a map blip used to leave money and London unread until the next half hour).
   const files = (path) => clientFor(token, repo, path);
-  const [nextMaps, nextMoney, nextLondon, nextLetters] = await Promise.all([
+  const [nextMaps, nextMoney, nextLondon, nextLetters, nextRules] = await Promise.all([
     refreshMaps({ clientFor: files, storage: bigFiles }).catch(() => maps),
     refreshFile({ clientFor: files, storage: localStorage, key: MONEY_KEY, path: MONEY_PATH, valid: validMoney }).catch(() => money),
     refreshFile({ clientFor: files, storage: localStorage, key: LONDON_KEY, path: LONDON_PATH, valid: validLondon }).catch(() => london),
     refreshFile({ clientFor: files, storage: localStorage, key: LETTERS_KEY, path: LETTERS_PATH, valid: validLetters }).catch(() => letters),
+    refreshFile({ clientFor: files, storage: localStorage, key: RULES_KEY, path: RULES_PATH, valid: validRules }).catch(() => rules),
   ]);
   maps = nextMaps;
   money = nextMoney;
+  rules = nextRules;
   london = nextLondon;
   letters = nextLetters;
   if (canRun()) render();
+}
+
+// Money written from the app (docs/superpowers/specs/2026-12-09-money-without-claude-design.md): the
+// latest money.json and money-rules.json are read, changed, and written back; the copies on this
+// device follow. A file someone else wrote in between makes GitHub refuse, and nothing is half-saved
+// beyond the backup.
+const BACKUP_PATH = 'money-backup.json';
+async function saveMoney({ change, backup = false }) {
+  const { token, repo } = store.settings();
+  if (FAKE || !token || !repo) throw new Error('Money lives in your sync repo: set up GitHub sync in ⚙ first.');
+  if (navigator.onLine === false) throw new Error("You're offline. Saving needs the internet.");
+  const mc = clientFor(token, repo, MONEY_PATH), rc = clientFor(token, repo, RULES_PATH);
+  const [mf, rf] = await Promise.all([mc.get(), rc.get()]);
+  const cur = mf && validMoney(mf.doc) ? mf.doc : null;
+  if (mf && !cur) throw new Error("money.json in your sync repo doesn't look right, so nothing was changed.");
+  const curRules = rf && validRules(rf.doc) ? rf.doc : null;
+  const next = change(cur, curRules);
+  if (next.money && !validMoney(next.money)) throw new Error("That change doesn't fit the ledger, so nothing was saved.");
+  if (next.rules && !validRules(next.rules)) throw new Error("Those rules don't look right, so nothing was saved.");
+  const said = (e) => (/409|sha/i.test(e.message) ? new Error('Money changed somewhere else just now. Try again.') : e);
+  try {
+    if (backup && cur && next.money) {
+      const bc = clientFor(token, repo, BACKUP_PATH);
+      const bf = await bc.get().catch(() => null);
+      await bc.put({ v: 1, for: next.money.lastImport?.at ?? null, money: cur }, bf?.sha);
+    }
+    if (next.money) { next.money.updated = new Date().toISOString(); await mc.put(next.money, mf?.sha); money = next.money; saveCached(localStorage, MONEY_KEY, money); }
+    if (next.rules) { await rc.put(next.rules, rf?.sha); rules = next.rules; saveCached(localStorage, RULES_KEY, rules); }
+  } catch (e) { throw said(e); }
+  if (canRun()) render();
+}
+
+async function undoMoneyImport(at) {
+  const { token, repo } = store.settings();
+  if (FAKE || !token || !repo) throw new Error('Set up GitHub sync in ⚙ first.');
+  const bf = await clientFor(token, repo, BACKUP_PATH).get();
+  if (!bf || bf.doc?.for !== at || !validMoney(bf.doc.money)) throw new Error("There's no copy from before that import to go back to.");
+  await saveMoney({ change: () => ({ money: bf.doc.money }) });
 }
 
 // Something half-typed must never be wiped by a sync landing and re-rendering. Only inside the

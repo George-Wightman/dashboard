@@ -24,3 +24,8 @@ export async function refreshFile({ clientFor, storage, key, path, valid }) {
   try { storage.setItem(key, JSON.stringify({ at: new Date().toISOString(), doc })); } catch { /* too big: this visit only */ }
   return doc;
 }
+
+// Keeps a file this device has just written, as refreshFile would after reading it.
+export function saveCached(storage, key, doc) {
+  try { storage.setItem(key, JSON.stringify({ at: new Date().toISOString(), doc })); } catch { /* too big: this visit only */ }
+}

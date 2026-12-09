@@ -150,3 +150,16 @@ test('learning from Claude: a statement overlapping his days teaches shop names,
   const answers = { [plan.toSort[0].id]: { cat: 'shopping', place: 'Big Shop' } };
   assert.deepEqual(rulesAfter(rules, plan, answers).everup.map((e) => e.place), ['Big Shop', 'Acme Foods']);
 });
+
+test('a card statement without NatWest says which days have no bank; NatWest added later slots in', () => {
+  const cardOnly = [card([{ day: '2026-12-02', merchant: 'Acme Foods', type: 'Purchase', amount: 900 }])];
+  const first = planImport({ money: ledger(), rules, statements: cardOnly });
+  assert.deepEqual(first.noBank, { from: '2026-12-01', to: '2026-12-31' });
+  const later = planImport({ money: first.after, rules, statements: [natwest] });
+  assert.equal(later.noBank, null);
+  assert.deepEqual(later.after.days['2026-12-02'], first.after.days['2026-12-02']);
+  assert.deepEqual(later.after.income.filter((i) => i.kind === 'pay' && i.day === '2026-12-30').map((i) => i.amount), [31000]);
+  const both = planImport({ money: ledger(), rules, statements: [...cardOnly, natwest] });
+  assert.equal(both.noBank, null);
+  assert.deepEqual(planImport({ money: ledger(), rules, statements: [...cardOnly, { ...natwest, to: '2026-12-20' }] }).noBank, { from: '2026-12-21', to: '2026-12-31' });
+});

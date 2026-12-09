@@ -77,7 +77,8 @@ export function forecastBlock(ctx, money, doc, today) {
   if (!first) return h('p', { class: 'muted' }, 'Needs a balance from a statement to start from.');
   const record = (x) => ({
     status: 'active', hours: x.hours, spend: x.spend, away: x.away, flights: x.flights,
-    oneOffs: x.oneOffs.map((o) => ({ id: o.id, on: o.on, amount: o.amount, month: o.month })),
+    oneOffs: x.oneOffs.filter((o) => !o.mine).map((o) => ({ id: o.id, on: o.on, amount: o.amount, month: o.month })),
+    added: x.oneOffs.filter((o) => o.mine).map((o) => ({ id: o.id, label: o.label, on: o.on, amount: o.amount, month: o.month })),
   });
   const save = () => { ctx.store.putCalendar(FORECAST_ID, record(s), 'me'); markPreset(); };
   // A preset swaps his spending at home and in Salzburg; hours, flights and one-offs stay as they are.
@@ -142,7 +143,29 @@ export function forecastBlock(ctx, money, doc, today) {
       h('input', { type: 'number', inputmode: 'numeric', min: 0, step: 10, value: Math.abs(o.amount) / 100, 'aria-label': `${o.label} amount`,
         onchange: (e) => { const v = Math.round(Math.abs(Number(e.target.value) || 0) * 100); o.amount = o.amount < 0 ? -v : v; paint(); save(); } })),
     h('select', { 'aria-label': `${o.label} month`, onchange: (e) => { o.month = e.target.value; paint(); save(); } },
-      [...new Set([...months, o.month])].sort().map((m) => h('option', { value: m, selected: m === o.month }, monthName(m)))));
+      [...new Set([...months, o.month])].sort().map((m) => h('option', { value: m, selected: m === o.month }, monthName(m)))),
+    o.mine ? h('button', { type: 'button', class: 'mo-link', title: `Remove ${o.label}`, 'aria-label': `Remove ${o.label}`,
+      onclick: () => { s.oneOffs = s.oneOffs.filter((x) => x !== o); save(); ctx.render(); } }, '✕') : null);
+
+  // A one-off of his own: what, money in or out, how much, which month.
+  const add = (ctx.ui.oneOffNew ??= { label: '', dir: 'out', amount: '', month: months[0] });
+  const addReady = () => !!add.label.trim() && /^\d+(\.\d{1,2})?$/.test(String(add.amount).trim()) && Number(add.amount) > 0;
+  const refreshAdd = () => { addBtn.disabled = !addReady(); };
+  const addBtn = h('button', { type: 'button', class: 'dl-btn', disabled: !addReady(), onclick: () => {
+      const pence = Math.round(Number(add.amount) * 100);
+      s.oneOffs.push({ id: `mine-${Date.now().toString(36)}`, label: add.label.trim(), amount: add.dir === 'in' ? pence : -pence, month: add.month, on: true, mine: true });
+      ctx.ui.oneOffNew = null;
+      save();
+      ctx.render();
+    } }, 'Add');
+  const addOneOff = h('div', { class: 'fc-once fc-add' },
+    h('input', { type: 'text', placeholder: 'A one-off, e.g. Deposit', value: add.label, 'aria-label': 'New one-off', oninput: (e) => { add.label = e.target.value; refreshAdd(); } }),
+    h('select', { 'aria-label': 'Money in or out', onchange: (e) => { add.dir = e.target.value; } },
+      h('option', { value: 'out', selected: add.dir === 'out' }, 'out −£'), h('option', { value: 'in', selected: add.dir === 'in' }, 'in +£')),
+    h('input', { type: 'number', min: 0, step: 10, inputmode: 'numeric', value: add.amount, 'aria-label': 'New one-off amount', oninput: (e) => { add.amount = e.target.value; refreshAdd(); } }),
+    h('select', { 'aria-label': 'New one-off month', onchange: (e) => { add.month = e.target.value; } },
+      months.map((m) => h('option', { value: m, selected: m === add.month }, monthName(m)))),
+    addBtn);
 
   const foldNote = h('small', { class: 'muted fc-fold-note' });
   foldNotes.push(foldNote);
@@ -173,6 +196,7 @@ export function forecastBlock(ctx, money, doc, today) {
         onInput: live((v) => { s.flights.count = v; }), onChange: keep((v) => { s.flights.count = v; }) }),
       slider({ label: 'Each', value: s.flights.price / 100, min: 20, max: 250, step: 5, fmt: (v) => gbp(v * 100),
         onInput: live((v) => { s.flights.price = v * 100; }), onChange: keep((v) => { s.flights.price = v * 100; }) }),
-      s.oneOffs.length ? h('h4', { class: 'mo-sub' }, 'One-offs') : null,
-      s.oneOffs.map(oneOffRow))));
+      h('h4', { class: 'mo-sub' }, 'One-offs'),
+      s.oneOffs.map(oneOffRow),
+      addOneOff)));
 }

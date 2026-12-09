@@ -22,7 +22,7 @@ export function moneyLines(money, doc, today) {
   const out = [`Start date in London: ${start}`];
   out.push(`Next pay (${h.expected.period}): ${h.expected.hours} h${h.expected.net != null ? `, about £${h.expected.net.toFixed(2)}` : ''}`);
   if (!money) {
-    out.push('No ledger yet: read his bank statements and import one with `money-import <file.json>` (see reference money).');
+    out.push('No ledger yet. He adds his statements in the app (Money → Add statements); `money-import <file.json>` still works (see reference money).');
     return out;
   }
   const io = inOut(money);
@@ -53,6 +53,9 @@ export function moneyLines(money, doc, today) {
   // The forecast above is his plan (the app's Money and London both show where it ends). This one is the
   // plain average with no one-offs or Salzburg rate: a cross-check, never "what he'll have".
   out.push(`Statements cover up to ${lastCovered(money) ?? '—'}${fc ? '' : ` · what he'll have at the start: ${gbp(f.atStart)}`}`);
+  // Since Dec 2026 the app reads his PDFs and sorts them itself (js/money-import.js): Claude's days end
+  // the day before appFrom. Spending days the app wrote carry `sources` (t212, natwest).
+  if (money.appFrom) out.push(`  Claude sorted the days before ${money.appFrom}; the app imports from then on${money.lastImport ? ` (last import ${money.lastImport.at.slice(0, 10)}, statements to ${money.lastImport.to})` : ''}. Importing a day yourself replaces what the app had for it.`);
   const avg = averageSpend(money, today);
   if (avg.months) out.push(`Average month (last ${avg.months} full): ${gbp(avg.total)} — ${cats(avg.spend)}`);
   out.push(fc

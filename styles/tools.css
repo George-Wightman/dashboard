@@ -214,3 +214,56 @@
 .fc-away-fold > summary { cursor: pointer; font-weight: 600; font-size: 14px; }
 .fc-pin .neg, .fc-pin .warn { color: var(--dl-carry-ink); }
 
+
+/* Money without Claude (js/ui/statements.js): adding statements, sorting new shops, Shops, moves. */
+.sheet .big.money > .mi-bar, .sheet .big.money > .mi { column-span: all; }
+.mi-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; margin: -4px 0 14px; font-size: 14px; }
+.mi-to { font-weight: 600; }
+.mi-bar .mi-add { min-height: 40px; }
+.mi { font-size: 14px; display: grid; gap: 12px; max-width: 760px; }
+.mi-head { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; }
+.mi-head h3 { margin: 0; }
+.mi-pick { display: grid; gap: 8px; justify-items: start; }
+.mi-pick-btn { display: inline-flex; align-items: center; }
+.mi-file { position: absolute; width: 1px; height: 1px; opacity: 0; pointer-events: none; }
+.mi-pick-btn:focus-within { outline: 2px solid var(--viz-6); outline-offset: 2px; }
+.mi-files { margin: 0; padding: 0; list-style: none; display: grid; gap: 6px; }
+.mi-files li { background: var(--dl-soft); border-radius: 12px; padding: 8px 12px; }
+.mi-files small { display: block; color: var(--dl-muted); font-size: 12px; margin-top: 2px; }
+.mi-bad, .mi-files li.mi-bad { color: var(--dl-carry-ink); }
+.mi-sort { display: grid; gap: 8px; }
+.mi-sort > h4 { margin: 4px 0 0; }
+.mi-row { border-bottom: 1px solid var(--dl-line); padding: 8px 0; display: grid; gap: 6px; }
+.mi-row.done, .mi-row.small { grid-template-columns: minmax(0, 1fr) auto; align-items: center; }
+.mi-row.done .mi-said { color: var(--dl-muted); }
+.mi-line { display: grid; grid-template-columns: 74px minmax(0, 1fr) auto; gap: 8px; align-items: baseline; }
+.mi-when { color: var(--dl-muted); font-size: 12px; }
+.mi-what { overflow-wrap: anywhere; font-weight: 600; }
+.mi-amt { font-variant-numeric: tabular-nums; white-space: nowrap; }
+.mi-opts { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; }
+.mi-opts .mo-seg { margin: 0; }
+.mi-opts .dl-btn, .mi-confirm .dl-btn { min-height: 38px; padding: 0 14px; }
+.mi-pick-row { display: inline-flex; flex-wrap: wrap; gap: 6px; }
+.mi select, .mi input[type=text], .mi input[type=number], .mi-shops input, .mi-shops select, .mi-move, .mo-slip-fields input, .mo-slip-fields select, .fc-add input, .fc-add select {
+  font: inherit; font-size: 14px; padding: 6px 8px; border-radius: 10px; border: 1px solid var(--dl-line); background: var(--dl-card); color: var(--dl-ink); min-height: 38px; box-sizing: border-box; max-width: 100%; }
+.mi-always { display: inline-flex; align-items: center; gap: 4px; color: var(--dl-muted); font-size: 13px; }
+.mi-bal { display: grid; gap: 6px; }
+.mi-bal .mi-amt { display: inline-flex; align-items: center; gap: 4px; }
+.mi-save { display: flex; align-items: center; gap: 12px; position: sticky; bottom: 0; background: var(--dl-card); padding: 8px 0; }
+.mi-save .dl-btn[disabled], .mo-slip-form .dl-btn[disabled], .fc-add .dl-btn[disabled] { opacity: .45; cursor: default; }
+.mi-confirm { background: color-mix(in srgb, var(--viz-6) 12%, var(--dl-card)); border-radius: 14px; padding: 10px 14px; margin: 10px 0 0; font-size: 14px; display: grid; gap: 8px; position: sticky; bottom: 0; z-index: 2; box-shadow: 0 -4px 18px rgb(0 0 0 / .12); }
+.mi-confirm p { margin: 0; }
+.mi-move { min-height: 30px !important; padding: 2px 4px !important; font-size: 12px !important; margin-right: 8px; color: var(--dl-muted) !important; }
+.mi-shops { display: grid; gap: 8px; font-size: 14px; }
+.mi-shops input[type=search] { width: 100%; }
+.mi-shop-list { margin: 0; padding: 0; list-style: none; display: grid; gap: 6px; }
+.mi-shop-list li { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 150px) auto; gap: 6px; align-items: center; }
+.mo-slip-x { margin-left: 8px; text-decoration: none; }
+.mo-slip-fields { display: flex; flex-wrap: wrap; gap: 8px 12px; }
+.mo-slip-fields label { display: grid; gap: 2px; font-size: 13px; }
+.mo-slip-fields input { width: 110px; }
+.fc-once { grid-template-columns: 1fr auto auto auto; }
+.fc-add { display: flex; flex-wrap: wrap; gap: 6px; padding-top: 6px; }
+.fc-add input[type=text] { flex: 1 1 160px; }
+.fc-add input[type=number] { width: 90px; }
+.mi-warn { margin: 0; padding: 8px 12px; border-radius: 12px; background: color-mix(in srgb, var(--dl-carry-ink) 10%, var(--dl-soft)); color: var(--dl-ink); }

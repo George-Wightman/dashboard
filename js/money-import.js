@@ -20,10 +20,10 @@ export function payeeWords(text) {
   return keyOf(text).replace(/^(online transaction|automated credit|direct debit|standing order|card transaction|debit card transaction|cash withdrawal|faster payment|bill payment|transfer)\s+/, '')
     .split(' ').filter((w) => w && !['fp', 'via', 'mobile', 'pymt', 'tpp', 'limi', 'ltd'].includes(w)).join(' ');
 }
-const isEverUp = (merchant) => /\bever ?up\b/.test(keyOf(merchant));
+export const isEverUp = (merchant) => /\bever ?up\b/.test(keyOf(merchant));
 const isOwnTransfer = (text) => /^trading\b/.test(payeeKey(text)) || /\btruelayer\b/.test(keyOf(text));
 // A shop's name as a place: as printed, without store numbers or references.
-const placeName = (merchant) => String(merchant).split(/\s+/).filter((w) => !/\d/.test(w)).join(' ').trim() || 'Unnamed';
+export const placeName = (merchant) => String(merchant).split(/\s+/).filter((w) => !/\d/.test(w)).join(' ').trim() || 'Unnamed';
 
 // The last day Claude's imports cover: the app starts the day after. Once the app has imported,
 // `appFrom` (its first day) marks where Claude's days end, quiet days of its own included.
@@ -88,7 +88,7 @@ export function planImport({ statements, money, rules, answers = {}, natwestBala
     const kinds = good.map((g) => g.s.kind);
     if (kinds.includes(s.kind)) { files.push({ kind: s.kind, from: s.from, to: s.to, ok: false, why: 'Two statements of the same kind: import one at a time.' }); continue; }
     good.push({ s, from, to: s.to });
-    files.push({ kind: s.kind, from, to: s.to, printedFrom: s.from, ok: true, why: null, skipped: from > s.from ? { from: s.from, to: addDays(from, -1) } : null, empty: from > s.to });
+    files.push({ kind: s.kind, from, to: s.to, printedFrom: s.from, ok: true, why: null, skipped: from > s.from ? { from: s.from, to: addDays(from, -1) < s.to ? addDays(from, -1) : s.to } : null, empty: from > s.to });
   }
   const stretch = (kind) => good.find((g) => g.s.kind === kind);
   const inside = (line) => { const g = good.find((x) => x.s === line.file); return g && line.day >= g.from && line.day <= g.to; };
@@ -170,6 +170,16 @@ export function planImport({ statements, money, rules, answers = {}, natwestBala
     ? [{ from: spendFiles.map((g) => g.from).sort().at(-1), to: spendFiles.map((g) => g.to).sort()[0] }].filter((c) => c.from <= c.to)
     : [];
 
+  // New card days no NatWest statement reaches: his pay and bills go through NatWest, so those days
+  // would show no pay. Said, not refused: NatWest added later slots in by its own source.
+  const cardNew = good.find((g) => g.s.kind === 't212-card' && g.from <= g.to);
+  const natNew = good.find((g) => g.s.kind === 'natwest' && g.from <= g.to);
+  let noBank = null;
+  if (cardNew) {
+    const from = natNew && natNew.to >= cardNew.from ? addDays(natNew.to, 1) : cardNew.from;
+    if (from <= cardNew.to) noBank = { from, to: cardNew.to };
+  }
+
   const firstDay = good.filter((g) => g.from <= g.to).map((g) => g.from).sort()[0] ?? null;
   const add = {
     sources, income, dropIncome, covered,
@@ -182,7 +192,7 @@ export function planImport({ statements, money, rules, answers = {}, natwestBala
     const a = monthActuals(base, m), b = monthActuals(after, m);
     return { month: m, before: { out: a.total, in: a.income + a.oneOff }, after: { out: b.total, in: b.income + b.oneOff } };
   }).filter((c) => c.before.out !== c.after.out || c.before.in !== c.after.in);
-  return { add, after, files, sorted, toSort, skipped: cut, balance, changes, learned, rules };
+  return { add, after, files, sorted, toSort, skipped: cut, balance, changes, learned, rules, noBank };
 }
 
 // What Claude's sorting of the same days teaches: a line on a day Claude already wrote, whose

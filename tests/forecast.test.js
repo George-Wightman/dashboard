@@ -143,3 +143,17 @@ test('averages leave flights out of Trips: the Flights setting counts them', () 
   const presets = forecastPresets(m, d);
   assert.equal(presets[1].spend.trips % 500, 0);
 });
+
+test('his own one-offs: run in the forecast, and stay when Claude agrees a new forecast', () => {
+  const m = ledger();
+  m.forecast = { hours: 8, oneOffs: [{ id: 'gift', label: 'Birthday money', amount: 20000, month: '2027-01', on: true }] };
+  const d = doc();
+  d.calendar[FORECAST_ID] = { id: FORECAST_ID, status: 'active', oneOffs: [], added: [{ id: 'mine-1', label: 'Deposit', amount: -50000, month: '2026-12', on: true }, { id: 'bad', label: '', amount: 1, month: 'x', on: true }] };
+  const s = forecastSettings(m, d);
+  assert.deepEqual(s.oneOffs.map((o) => [o.id, o.amount, !!o.mine]), [['gift', 20000, false], ['mine-1', -50000, true]]);
+  const with_ = runForecast({ money: m, doc: d, today: '2026-11-15', settings: s });
+  const without = runForecast({ money: m, doc: d, today: '2026-11-15', settings: { ...s, oneOffs: s.oneOffs.filter((o) => !o.mine) } });
+  assert.equal(without.end - with_.end, 50000);
+  const again = mergeMoney(m, { forecast: { hours: 10, oneOffs: [] } });
+  assert.deepEqual(forecastSettings(again, d).oneOffs.map((o) => o.id), ['mine-1']);
+});

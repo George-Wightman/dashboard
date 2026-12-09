@@ -7,9 +7,26 @@ Money is a tile on his dashboard. Looking back, it shows what he spent by catego
 date (`move:start`, 1 May 2027 unless changed) and what he'll have when it comes. Hours (`hours`) is
 part of it: his shifts and the pay they'll bring are the plan's income.
 
-The app only shows it. You fill it in, in a chat on the laptop, from statements he gives you.
+Since 9 Dec 2026 the app fills it in itself. In Money → **Add statements** he picks his Trading 212
+card statement, Trading 212 account (activity) statement and, when he has it, his NatWest statement.
+The app reads the PDFs on his device (never uploaded), checks each against its own printed totals,
+sorts the lines by his rules (`money-rules.json` in the sync repo: shops, payees, EverUp shops,
+learned first from how you sorted the same days), asks him about anything new, big or an EverUp
+gift card, and saves. He can undo the last import, rename a shop, move a shop and its money to
+another category, forget a rule, add a payslip (Hours) and add his own one-offs to the forecast.
 
-## Reading his statements
+So you are no longer how statements get in. You come in when:
+
+- **A statement won't read** ("not used: …" on its row): the bank changed its PDF layout. The readers
+  are `js/statements.js`, checked locally with `node dev/read-statement.mjs <file.pdf>` (prints
+  summaries only). Fix the reader, add an invented test to `tests/statements.test.js`, release.
+- **He asks you to sort something**, or brings an account the app doesn't read. The section below
+  still works: an import of yours replaces what the app had for those days.
+- **Planning** (below), which is still yours.
+
+`bash run.sh money` says which days you sorted and which the app did (`appFrom`, `lastImport`).
+
+## Reading his statements (when he asks you to)
 
 He gives you bank statement PDFs (several accounts: pay lands in one and he spends from another, and
 the personal note for this, `reference money`, names them). For each:

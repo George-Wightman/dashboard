@@ -9,9 +9,10 @@ import { h } from './dom.js';
 import { svg, tip } from './svg.js';
 import { bigSection } from './big.js';
 import { shortDate, shortWeekday, addDays, daysInMonth } from '../dates.js';
-import { moneySummary, compare, gbp, startDay, START_ID, categoryLabel, inOut, wherePlaces, isCovered, UNNAMED, ONE_OFF_CATS } from '../money.js';
-import { hoursSummary, ordinal, periodEndId, prevMonth } from '../hours.js';
+import { moneySummary, compare, gbp, startDay, START_ID, categoryLabel, inOut, wherePlaces, isCovered, UNNAMED, ONE_OFF_CATS, lastCovered } from '../money.js';
+import { hoursSummary, ordinal, periodEndId, prevMonth, payslipId } from '../hours.js';
 import { forecastBlock } from './forecast.js';
+import { addStatementsButton, importView, moveConfirm, moveSelect, shopsBlock, undoLine } from './statements.js';
 
 const signed = (p) => `${p > 0 ? '+' : ''}${gbp(p)}`;
 const sinceText = (day) => `${Number(day.slice(8, 10))} ${monthName(day.slice(0, 7))}`;
@@ -66,11 +67,11 @@ export function renderMoneyTile(ctx) {
   if (!io) {
     return h('div', { class: 'tile-stack mo-tile' },
       h('ul', { class: 'mo-facts' }, payLine(s.nextPay)),
-      h('p', { class: 'muted' }, 'Give Claude your bank statements to see what comes in and goes out.'));
+      h('p', { class: 'muted' }, 'Add your statements in Money to see what comes in and goes out.'));
   }
   return h('div', { class: 'tile-stack mo-tile' },
     h('p', { class: 'tile-hero' }, h('span', { class: 'tile-num' }, signed(io.totals.net)), h('span', { class: 'tile-cap' }, `since ${sinceText(io.from)}`)),
-    h('ul', { class: 'mo-facts' }, payLine(s.nextPay)));
+    h('ul', { class: 'mo-facts' }, payLine(s.nextPay), h('li', { class: 'muted' }, `Statements to ${shortDate(io.to)}`)));
 }
 
 // Spending by category over the days of `month` that fall in the stretch he counts.
@@ -118,11 +119,13 @@ function inOutChart(ctx, money, io) {
 }
 
 // Categories, biggest first; tap one to see the places it went to. `per` divides every amount (months).
-function catBreakdown(entries, per = 1) {
+// With `ctx`, each named place has a "Move…" to put it (and its money) in another category.
+function catBreakdown(entries, per = 1, ctx = null) {
   const amt = (p) => gbp(Math.round(p / per));
   return h('div', { class: 'mo-cats' }, entries.map((e) => h('details', { class: 'mo-cat' },
     h('summary', {}, h('span', {}, h('i', { class: `mo-swatch ${viz(groupOf(e.cat))}` }), categoryLabel(e.cat)), h('span', { class: 'n' }, amt(e.total))),
-    h('ul', { class: 'mo-places' }, e.places.map((p) => h('li', { class: p.name === UNNAMED ? 'muted' : '' }, h('span', {}, p.name), h('span', { class: 'n' }, amt(p.amount))))))));
+    h('ul', { class: 'mo-places' }, e.places.map((p) => h('li', { class: p.name === UNNAMED ? 'muted' : '' }, h('span', {}, p.name),
+      h('span', { class: 'n' }, ctx && p.name !== UNNAMED ? moveSelect(ctx, p.name, e.cat) : null, amt(p.amount))))))));
 }
 
 // One-off money between two days, by what it was (its note), biggest first.
@@ -137,12 +140,12 @@ function oneOffItems(money, from, to) {
 }
 const itemRows = (items) => items.map(([note, v]) => h('tr', { class: 'mo-sub-row' }, h('td', {}, note), h('td', { class: 'n' }, gbp(v))));
 
-function monthDetail(money, io, month) {
+function monthDetail(ctx, money, io, month) {
   const r = io.rows.find((x) => x.month === month);
   if (!r) return null;
   return h('div', { class: 'mo-month' },
     h('h4', {}, monthName(month, true)),
-    catBreakdown(monthSpend(money, io, month)),
+    catBreakdown(monthSpend(money, io, month), 1, ctx),
     h('table', { class: 'mo-table' }, h('tbody', {},
       h('tr', { class: 'mo-total' }, h('td', {}, 'Spent'), h('td', { class: 'n' }, gbp(r.spend))),
       h('tr', {}, h('td', {}, 'Came in'), h('td', { class: 'n' }, gbp(r.in))),
@@ -160,7 +163,7 @@ function inOutBlock(ctx, money, io) {
       h('li', {}, h('i', { class: 'mo-in' }), 'Pay'), h('li', {}, h('i', { class: 'mo-in-once' }), 'One-off money in'),
       shown.map((gi) => h('li', {}, h('i', { class: viz(gi) }), GROUPS[gi].label))),
     inOutChart(ctx, money, io),
-    month ? monthDetail(money, io, month) : h('p', { class: 'muted mo-note' }, 'Left bar in, right bar out. Tap a month to see where it went.'),
+    month ? monthDetail(ctx, money, io, month) : h('p', { class: 'muted mo-note' }, 'Left bar in, right bar out. Tap a month to see where it went.'),
     items.length ? fold(`One-off money in since ${sinceText(io.from)}: ${gbp(io.totals.oneOff)}`,
       h('table', { class: 'mo-table' }, h('tbody', {}, itemRows(items)))) : null,
     fold('How this is worked out',
@@ -182,9 +185,9 @@ function categoryBlock(ctx, money, io) {
     months >= 1 ? h('div', { class: 'mo-seg', role: 'group', 'aria-label': 'Show totals or a month' },
       h('button', { type: 'button', class: 'dl-btn', 'aria-pressed': String(!perMonth), onclick: () => set(false) }, 'Total'),
       h('button', { type: 'button', class: 'dl-btn', 'aria-pressed': String(perMonth), onclick: () => set(true) }, 'Per month')) : null,
-    catBreakdown(all.filter((e) => !ONE_OFF_CATS.includes(e.cat)), perMonth ? months : 1),
+    catBreakdown(all.filter((e) => !ONE_OFF_CATS.includes(e.cat)), perMonth ? months : 1, ctx),
     once.length ? h('h4', { class: 'mo-sub' }, perMonth ? 'One-off purchases (not averaged)' : 'One-off purchases') : null,
-    once.length ? catBreakdown(once) : null,
+    once.length ? catBreakdown(once, 1, ctx) : null,
     h('p', { class: 'muted mo-note' }, perMonth
       ? `An average month over the ${months.toFixed(1)} months from ${shortDate(io.from)} to ${shortDate(io.to)}. Tap a category to see where it went.`
       : 'Tap a category to see where it went.'));
@@ -313,30 +316,74 @@ function hoursBlock(ctx, doc, today) {
           h('td', {}, monthName(p.period, true), h('small', {}, `${shortDate(p.from)} – ${shortDate(p.to)}`)),
           h('td', { class: 'n' }, String(p.hours)),
           h('td', { class: `n${Math.abs(p.diff) >= 1 ? ' mo-diff' : ''}` }, String(p.calendarHours), p.diff ? h('small', {}, `${p.diff > 0 ? '+' : ''}${p.diff} h paid`) : h('small', {}, 'matches')),
-          h('td', { class: 'n' }, pounds2(p.net))))))) : null,
+          h('td', { class: 'n' }, pounds2(p.net), h('button', { type: 'button', class: 'mo-link mo-slip-x', title: `Remove the ${monthName(p.period)} payslip`, 'aria-label': `Remove the ${monthName(p.period)} payslip`,
+            onclick: () => ctx.store.putCalendar(payslipId(p.period), { status: 'archived' }, 'me') }, '✕'))))))) : null,
+    payslipForm(ctx, s),
     fold('How shifts are counted', h('p', { class: 'muted mo-note' }, 'Every event in your Work calendar is a shift unless its title says otherwise.')));
 }
 
+// A payslip he types in: the month it pays, hours paid, and pay before and after tax (two numbers off
+// the payslip, so the take-home share stays right). The same record Claude's `hours` op writes; a
+// month already there is replaced.
+function payslipForm(ctx, s) {
+  const f = (ctx.ui.slip ??= { period: s.expected.period < s.current.period ? s.expected.period : prevMonth(s.current.period), hours: '', gross: '', net: '' });
+  const periods = [prevMonth(prevMonth(s.current.period)), prevMonth(s.current.period), s.current.period];
+  const num = (v) => (/^\s*\d+(\.\d{1,2})?\s*$/.test(v) ? Number(v) : null);
+  const ready = () => num(f.hours) != null && num(f.gross) != null && num(f.net) != null && num(f.net) <= num(f.gross);
+  // Typing only switches the button on or off, so Tab to the next box never loses the cursor to a redraw.
+  const refresh = () => { button.disabled = !ready(); };
+  const field = (k, label, step) => h('label', {}, h('span', { class: 'muted' }, label),
+    h('input', { type: 'number', min: 0, step, inputmode: 'decimal', value: f[k], 'aria-label': label, oninput: (e) => { f[k] = e.target.value; refresh(); } }));
+  const button = h('button', { type: 'button', class: 'dl-btn', disabled: !ready(), onclick: () => save() }, 'Save payslip');
+  const save = () => {
+    const gross = num(f.gross), net = num(f.net);
+    ctx.store.putCalendar(payslipId(f.period), { status: 'active', period: f.period, paid: null, from: null, to: null, hours: num(f.hours), holiday: 0,
+      gross, tax: Math.round((gross - net) * 100) / 100, ni: 0, net }, 'me');
+    ctx.ui.slip = null;
+    ctx.ui.slipSaid = `Saved the ${monthName(f.period)} payslip.`;
+  };
+  return h('details', { class: 'mo-fold mo-slip-form', open: !!ctx.ui.slipOpen, ontoggle: (e) => { ctx.ui.slipOpen = e.target.open; } },
+    h('summary', {}, 'Add a payslip'),
+    ctx.ui.slipSaid ? h('p', { class: 'mo-note' }, ctx.ui.slipSaid) : null,
+    h('div', { class: 'mo-slip-fields' },
+      h('label', {}, h('span', { class: 'muted' }, 'Pay for'),
+        h('select', { 'aria-label': "Which month's pay", onchange: (e) => { f.period = e.target.value; } },
+          periods.map((m) => h('option', { value: m, selected: m === f.period }, monthName(m, true))))),
+      field('hours', 'Hours paid', 0.25), field('gross', 'Pay before tax £', 0.01), field('net', 'Pay after tax £', 0.01)),
+    h('p', { class: 'muted mo-note' }, 'The same numbers twice means no tax was taken, as usual. A month already there is replaced.'),
+    button);
+}
+
 export function renderMoneyBig(ctx) {
+  if (ctx.ui.mi) return h('div', { class: 'big money' }, importView(ctx));
   const doc = ctx.store.doc();
   const today = ctx.store.today();
   const money = ctx.money?.() ?? null;
+  const to = money ? lastCovered(money) : null;
   const s = moneySummary(money, doc, today);
   const io = money ? inOut(money) : null;
   const start = startDay(doc);
   const setStart = (v) => ctx.store.putCalendar(START_ID, { status: 'active', day: v }, 'me');
-  return h('div', { class: 'big money' },
+  // The "move this shop?" question sits outside the columns, stuck to the bottom of the sheet, so it
+  // shows wherever the change was made (Shops is far down; a category's places are further up).
+  return h('div', { class: 'mo-wrap' }, h('div', { class: 'big money' },
     h('div', { class: 'mo-stats' },
       stat(s.nextPay.net != null ? `~${pounds2(s.nextPay.net)}` : `${s.nextPay.hours} h`, `next pay, ${dayText(s.nextPay.payday)}`),
       io ? stat(signed(io.totals.net), `net since ${sinceText(io.from)}`) : null),
-    !io ? h('p', { class: 'mo-empty' }, 'No statements yet. In a chat on the laptop, give Claude your bank statements and say "add these to Money".') : null,
+    h('div', { class: 'mi-bar' },
+      h('span', { class: to ? 'mi-to' : 'muted' }, to ? `Statements run to ${dayText(to)}` : 'No statements yet'),
+      addStatementsButton(ctx),
+      undoLine(ctx, money)),
     io ? bigSection(`In and out since ${sinceText(io.from)}`, inOutBlock(ctx, money, io)) : null,
     io ? bigSection(`By category since ${sinceText(io.from)}`, categoryBlock(ctx, money, io)) : null,
     bigSection('Hours', hoursBlock(ctx, doc, today)),
     io ? bigSection('Forecast to London', forecastBlock(ctx, money, doc, today)) : null,
     money ? bigSection('Compare', h('details', { class: 'mo-fold', open: !!ctx.ui.compareOpen, ontoggle: (e) => { ctx.ui.compareOpen = e.target.open; } },
       h('summary', {}, 'Salzburg vs UK, or any two stretches'), compareBlock(ctx, money, doc))) : null,
+    money ? bigSection('Shops', h('details', { class: 'mo-fold', open: !!ctx.ui.shopsOpen, ontoggle: (e) => { ctx.ui.shopsOpen = e.target.open; } },
+      h('summary', {}, 'How the app sorts your shops: rename, change a category, forget one'), shopsBlock(ctx, money))) : null,
     bigSection('Settings',
       h('label', { class: 'mo-start' }, 'London start date ', dateBox({ value: start, label: 'London start date', save: setStart })),
-      money?.plan?.length ? h('ul', { class: 'mo-list' }, money.plan.map((p) => h('li', {}, `${monthName(p.month, true)} · ${p.label} · ${p.kind === 'income' ? '+' : '−'}${gbp(p.amount)}${p.cat ? ` (${categoryLabel(p.cat)})` : ''}`))) : null));
+      money?.plan?.length ? h('ul', { class: 'mo-list' }, money.plan.map((p) => h('li', {}, `${monthName(p.month, true)} · ${p.label} · ${p.kind === 'income' ? '+' : '−'}${gbp(p.amount)}${p.cat ? ` (${categoryLabel(p.cat)})` : ''}`))) : null)),
+    moveConfirm(ctx));
 }
