@@ -1,49 +1,60 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  TILE_IDS, DEFAULT_TILES, fromClassic, normalizeTiles, moveTile, nudgeTile, hideTile, showTile, loadTiles, saveTiles, TILES_KEY,
+  TILE_IDS, DEFAULT_TILES, PARKED_BY_DEFAULT, normalizeTiles, moveTile, nudgeTile, hideTile, showTile, loadTiles, saveTiles, TILES_KEY,
   bodyHero, hebrewHero,
 } from '../js/tiles.js';
 import { MemoryStorage, fixture } from './helpers.js';
 
-test('a classic arrangement becomes tiles in the same reading order', () => {
-  const classic = { v: 4, under: ['goals', 'agenda'], columns: [['note', 'countdown', 'gym'], ['history', 'hebrew', 'muscles']], hidden: ['week', 'cardio'] };
-  assert.deepEqual(fromClassic(classic), { v: 1, order: ['review', 'goals', 'needs', 'countdown', 'body', 'weeks', 'hebrew', 'fuel', 'eu', 'money', 'london', 'week', 'map'], hidden: ['week'] });
+test('Money leads as three tiles, then EU days, London and Today; the rest are parked', () => {
+  assert.deepEqual(TILE_IDS.slice(0, 6), ['pay', 'forecast', 'spending', 'eu', 'london', 'today']);
+  assert.deepEqual(DEFAULT_TILES.hidden, PARKED_BY_DEFAULT);
+  for (const id of ['review', 'needs', 'body', 'fuel', 'hebrew', 'goals', 'weeks', 'countdown', 'week', 'map']) assert.ok(PARKED_BY_DEFAULT.includes(id), id);
+  assert.ok(!TILE_IDS.includes('money'));
 });
 
-test('Fuel is a tile after Body, and a saved arrangement from before it gains it at the end', () => {
-  assert.deepEqual(TILE_IDS.slice(2, 4), ['body', 'fuel']);
-  const old = { v: 1, order: ['needs', 'body', 'hebrew', 'goals', 'weeks', 'countdown', 'week'], hidden: [] };
-  assert.deepEqual(normalizeTiles(old).order.slice(-5), ['fuel', 'eu', 'money', 'london', 'map']);
-  // Stocks was retired on 25 Nov 2026: a saved arrangement that still has it simply loses it.
-  assert.ok(!normalizeTiles({ v: 1, order: ['stocks', 'money'], hidden: ['stocks'] }).order.includes('stocks'));
+test('an arrangement saved before Money led is replaced once; a v2 one is kept', () => {
+  const v1 = { v: 1, order: ['hebrew', 'money', 'body', 'eu'], hidden: ['body'] };
+  assert.deepEqual(normalizeTiles(v1), DEFAULT_TILES);
+  const mine = { v: 2, order: ['eu', 'pay', 'forecast', 'spending', 'london', 'today'], hidden: ['body'] };
+  const kept = normalizeTiles(mine);
+  assert.deepEqual(kept.order.slice(0, 6), mine.order);
+  assert.deepEqual(kept.hidden, ['body']);
+  assert.equal(kept.order.length, TILE_IDS.length);
+  assert.deepEqual(normalizeTiles(kept), kept);
 });
 
-test('normalising drops strangers and repeats, adds the missing, and rejects junk', () => {
-  assert.deepEqual(normalizeTiles({ v: 1, order: ['body', 'body', 'nope'], hidden: [] }).order, ['review', 'body', ...TILE_IDS.filter((id) => id !== 'body' && id !== 'review')]);
+test('normalising drops strangers and repeats, adds the missing at the end, and rejects junk', () => {
+  const t = normalizeTiles({ v: 2, order: ['body', 'body', 'nope', 'money'], hidden: ['nope'] });
+  assert.deepEqual(t.order, ['body', ...TILE_IDS.filter((id) => id !== 'body')]);
+  assert.deepEqual(t.hidden, []);
   assert.deepEqual(normalizeTiles('junk'), DEFAULT_TILES);
 });
 
-test('moving, nudging, hiding and showing', () => {
-  let t = DEFAULT_TILES;
-  t = moveTile(t, 'weeks', 'needs');
-  assert.deepEqual(t.order.slice(0, 2), ['review', 'weeks']);
-  t = nudgeTile(t, 'weeks', 1);
-  assert.deepEqual(t.order.slice(1, 3), ['needs', 'weeks']);
-  t = hideTile(t, 'goals');
-  assert.ok(t.hidden.includes('goals'));
-  t = showTile(t, 'goals');
-  assert.equal(t.order.at(-1), 'goals');
-  assert.ok(!t.hidden.includes('goals'));
+test('moving, nudging, parking and bringing back', () => {
+  let t = normalizeTiles(DEFAULT_TILES);
+  t = moveTile(t, 'eu', 'pay');
+  assert.deepEqual(t.order.slice(0, 2), ['eu', 'pay']);
+  t = nudgeTile(t, 'eu', 1);
+  assert.deepEqual(t.order.slice(0, 2), ['pay', 'eu']);
+  t = hideTile(t, 'london');
+  assert.ok(t.hidden.includes('london'));
+  t = showTile(t, 'hebrew');
+  assert.ok(!t.hidden.includes('hebrew'));
+  // Straight after the tiles showing (pay, eu, forecast, spending, today), before the parked ones.
+  const shown = t.order.filter((id) => !t.hidden.includes(id));
+  assert.equal(shown.at(-1), 'hebrew');
+  assert.equal(t.order.indexOf('hebrew'), t.order.indexOf('today') + 1);
 });
 
-test('loading prefers the saved tiles, and otherwise starts from the classic layout', () => {
+test('loading prefers the saved tiles, and otherwise starts from the default', () => {
   const storage = new MemoryStorage();
-  const classic = { v: 4, under: [], columns: [['gym'], []], hidden: [] };
-  assert.deepEqual(loadTiles(storage, classic).order.slice(0, 2), ['review', 'body']);
-  saveTiles(storage, { v: 1, order: ['hebrew', ...TILE_IDS.filter((id) => id !== 'hebrew')], hidden: [] });
+  assert.deepEqual(loadTiles(storage), DEFAULT_TILES);
+  saveTiles(storage, { v: 2, order: ['hebrew', ...TILE_IDS.filter((id) => id !== 'hebrew')], hidden: [] });
   assert.equal(JSON.parse(storage.getItem(TILES_KEY)).order[0], 'hebrew');
-  assert.equal(loadTiles(storage, classic).order[0], 'hebrew');
+  assert.equal(loadTiles(storage).order[0], 'hebrew');
+  storage.setItem(TILES_KEY, '{not json');
+  assert.deepEqual(loadTiles(storage), DEFAULT_TILES);
 });
 
 test("Body's hero: cardio minutes this week against the target", () => {

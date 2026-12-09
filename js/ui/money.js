@@ -1,5 +1,5 @@
-// Money's tile and big view (js/money.js, js/hours.js). The tile: what he's made or lost since the day
-// he counts from, and the next pay. The big view, phone first: in and out each month (what came in
+// Money's big views (js/money.js, js/hours.js), opened from the home screen's Pay, Forecast and
+// Spending tiles (js/ui/home-money.js). Phone first: in and out each month (what came in
 // beside what went out, by group; tap a month for its categories), every category since that day
 // (total or per month; tap one for its places), Hours (weeks, what's booked; payslips folded away),
 // Salzburg against the UK, and settings. Claude fills the ledger from his statements; here he looks,
@@ -38,6 +38,8 @@ export function byGroup(spend) {
 // Getting about and Phone & subs take their own colours rather than the palette's two greens.
 const GROUP_COLOURS = ['viz-1', 'viz-2', 'mo-c-travel', 'viz-4', 'viz-5', 'mo-c-phone', 'viz-7', 'viz-8'];
 const viz = (i) => GROUP_COLOURS[Math.min(Math.max(i, 0), 7)];
+// A category's colour class, as the charts use it (the home screen's Spending tile too).
+export const catColour = (cat) => viz(groupOf(cat));
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 const monthName = (m, year = false) => `${MONTHS[Number(m.slice(5, 7)) - 1]}${year ? ` ${m.slice(0, 4)}` : ''}`;
 const dayText = (d) => `${shortWeekday(d)} ${shortDate(d)}`;
@@ -53,26 +55,6 @@ export function niceStep(range) {
 const stat = (value, label) => h('div', { class: 'mo-stat' }, h('span', { class: 'mo-n' }, value), h('span', { class: 'mo-t' }, label));
 // Small print, folded away until he wants it.
 const fold = (label, ...body) => h('details', { class: 'mo-fold' }, h('summary', {}, label), ...body);
-
-function payLine(pay) {
-  return pay.net != null ? h('li', {}, 'Next pay ', h('b', {}, `~${pounds2(pay.net)}`), `, ${dayText(pay.payday)} · ${pay.hours} h`) : h('li', {}, `${pay.hours} h towards the next pay`);
-}
-
-export function renderMoneyTile(ctx) {
-  const doc = ctx.store.doc();
-  const today = ctx.store.today();
-  const money = ctx.money?.() ?? null;
-  const s = moneySummary(money, doc, today);
-  const io = money ? inOut(money) : null;
-  if (!io) {
-    return h('div', { class: 'tile-stack mo-tile' },
-      h('ul', { class: 'mo-facts' }, payLine(s.nextPay)),
-      h('p', { class: 'muted' }, 'Add your statements in Money to see what comes in and goes out.'));
-  }
-  return h('div', { class: 'tile-stack mo-tile' },
-    h('p', { class: 'tile-hero' }, h('span', { class: 'tile-num' }, signed(io.totals.net)), h('span', { class: 'tile-cap' }, `since ${sinceText(io.from)}`)),
-    h('ul', { class: 'mo-facts' }, payLine(s.nextPay), h('li', { class: 'muted' }, `Statements to ${shortDate(io.to)}`)));
-}
 
 // Spending by category over the days of `month` that fall in the stretch he counts.
 function monthSpend(money, io, month) {
@@ -354,36 +336,58 @@ function payslipForm(ctx, s) {
     button);
 }
 
-export function renderMoneyBig(ctx) {
-  if (ctx.ui.mi) return h('div', { class: 'big money' }, importView(ctx));
+// The three big views behind the home screen's Money tiles (js/ui/home-money.js,
+// docs/superpowers/specs/2026-12-09-money-first-home-design.md): what used to be one Money view,
+// split up. Nothing in them changed.
+
+// Pay ⤢: Hours (shifts, what's booked, payslips, Add a payslip).
+export function renderPayBig(ctx) {
+  const doc = ctx.store.doc();
+  const today = ctx.store.today();
+  const s = moneySummary(ctx.money?.() ?? null, doc, today);
+  return h('div', { class: 'big money' },
+    h('div', { class: 'mo-stats' },
+      stat(s.nextPay.net != null ? `~${pounds2(s.nextPay.net)}` : `${s.nextPay.hours} h`, `next pay, ${dayText(s.nextPay.payday)}`),
+      stat(`${s.nextPay.hours} h`, 'in it')),
+    bigSection('Hours', hoursBlock(ctx, doc, today)));
+}
+
+// Forecast ⤢: the sliders, presets, one-offs and Salzburg rate; the London start date; plan lines.
+export function renderForecastBig(ctx) {
   const doc = ctx.store.doc();
   const today = ctx.store.today();
   const money = ctx.money?.() ?? null;
-  const to = money ? lastCovered(money) : null;
-  const s = moneySummary(money, doc, today);
   const io = money ? inOut(money) : null;
   const start = startDay(doc);
   const setStart = (v) => ctx.store.putCalendar(START_ID, { status: 'active', day: v }, 'me');
+  return h('div', { class: 'big money' },
+    io ? bigSection('Month by month to the start date', forecastBlock(ctx, money, doc, today))
+      : h('p', { class: 'mo-empty' }, 'The forecast starts from your statements: add them under Spending.'),
+    bigSection('Settings',
+      h('label', { class: 'mo-start' }, 'London start date ', dateBox({ value: start, label: 'London start date', save: setStart })),
+      money?.plan?.length ? h('ul', { class: 'mo-list' }, money.plan.map((p) => h('li', {}, `${monthName(p.month, true)} · ${p.label} · ${p.kind === 'income' ? '+' : '−'}${gbp(p.amount)}${p.cat ? ` (${categoryLabel(p.cat)})` : ''}`))) : null));
+}
+
+// Spending ⤢: adding statements and Undo, in and out, by category, Compare, Shops.
+export function renderSpendingBig(ctx) {
+  if (ctx.ui.mi) return h('div', { class: 'big money' }, importView(ctx));
+  const doc = ctx.store.doc();
+  const money = ctx.money?.() ?? null;
+  const to = money ? lastCovered(money) : null;
+  const io = money ? inOut(money) : null;
   // The "move this shop?" question sits outside the columns, stuck to the bottom of the sheet, so it
   // shows wherever the change was made (Shops is far down; a category's places are further up).
   return h('div', { class: 'mo-wrap' }, h('div', { class: 'big money' },
-    h('div', { class: 'mo-stats' },
-      stat(s.nextPay.net != null ? `~${pounds2(s.nextPay.net)}` : `${s.nextPay.hours} h`, `next pay, ${dayText(s.nextPay.payday)}`),
-      io ? stat(signed(io.totals.net), `net since ${sinceText(io.from)}`) : null),
+    io ? h('div', { class: 'mo-stats' }, stat(signed(io.totals.net), `net since ${sinceText(io.from)}`), stat(gbp(io.totals.spend), `spent since ${sinceText(io.from)}`)) : null,
     h('div', { class: 'mi-bar' },
       h('span', { class: to ? 'mi-to' : 'muted' }, to ? `Statements run to ${dayText(to)}` : 'No statements yet'),
       addStatementsButton(ctx),
       undoLine(ctx, money)),
     io ? bigSection(`In and out since ${sinceText(io.from)}`, inOutBlock(ctx, money, io)) : null,
     io ? bigSection(`By category since ${sinceText(io.from)}`, categoryBlock(ctx, money, io)) : null,
-    bigSection('Hours', hoursBlock(ctx, doc, today)),
-    io ? bigSection('Forecast to London', forecastBlock(ctx, money, doc, today)) : null,
     money ? bigSection('Compare', h('details', { class: 'mo-fold', open: !!ctx.ui.compareOpen, ontoggle: (e) => { ctx.ui.compareOpen = e.target.open; } },
       h('summary', {}, 'Salzburg vs UK, or any two stretches'), compareBlock(ctx, money, doc))) : null,
     money ? bigSection('Shops', h('details', { class: 'mo-fold', open: !!ctx.ui.shopsOpen, ontoggle: (e) => { ctx.ui.shopsOpen = e.target.open; } },
-      h('summary', {}, 'How the app sorts your shops: rename, change a category, forget one'), shopsBlock(ctx, money))) : null,
-    bigSection('Settings',
-      h('label', { class: 'mo-start' }, 'London start date ', dateBox({ value: start, label: 'London start date', save: setStart })),
-      money?.plan?.length ? h('ul', { class: 'mo-list' }, money.plan.map((p) => h('li', {}, `${monthName(p.month, true)} · ${p.label} · ${p.kind === 'income' ? '+' : '−'}${gbp(p.amount)}${p.cat ? ` (${categoryLabel(p.cat)})` : ''}`))) : null)),
+      h('summary', {}, 'How the app sorts your shops: rename, change a category, forget one'), shopsBlock(ctx, money))) : null),
     moveConfirm(ctx));
 }

@@ -1,50 +1,36 @@
-// Daylight's tiles: their order and which are hidden, kept on this device in
-// localStorage['dash_tiles'] as { v: 1, order: [ids], hidden: [ids] } (every known id is in `order`;
-// the hidden ones are listed in `hidden` too). The first time, the arrangement comes from the classic
-// screen's widgets (js/layout.js), read in its order: under the list, then each column. Also the
-// big number at the top of Body and Hebrew. Pure apart from loadTiles/saveTiles' storage.
+// Daylight's tiles: their order and which are hidden ("parked"), kept on this device in
+// localStorage['dash_tiles'] as { v: 2, order: [ids], hidden: [ids] } (every known id is in `order`;
+// the parked ones are listed in `hidden` too). Since 9 Dec 2026 (v2,
+// docs/superpowers/specs/2026-12-09-money-first-home-design.md) Money leads as three tiles, and
+// anything saved before that is replaced once by the new arrangement. Also the big number at the top
+// of Body and Hebrew. Pure apart from loadTiles/saveTiles' storage.
 
-import { UNDER } from './layout.js';
 import { weekTotal } from './schedule.js';
 import { cardioQuotaId } from './gym.js';
 
 export const TILES_KEY = 'dash_tiles';
-
-// `review` (the week in review) only shows Saturday to Monday, at the top.
-// `eu` is days in the EU (js/eu.js), for planning visits under the 90-in-180 rule.
-// `map` shows only once the sync repo has a map file (js/ui/map.js).
-// `money` is Money with Hours inside (js/money.js, js/hours.js); `london` is where to live (js/london.js).
-export const TILE_IDS = ['review', 'needs', 'body', 'fuel', 'hebrew', 'goals', 'weeks', 'countdown', 'eu', 'money', 'london', 'week', 'map'];
-export const DEFAULT_TILES = Object.freeze({ v: 1, order: Object.freeze([...TILE_IDS]), hidden: Object.freeze([]) });
-
-// The classic widgets with a tile. Note for Claude moved into the timeline; Muscles and Cardio
-// trend into Body's big view.
-export const CLASSIC_TO_TILE = {
-  agenda: 'needs', gym: 'body', history: 'weeks', hebrew: 'hebrew', goals: 'goals', countdown: 'countdown', week: 'week',
-};
+// `pay`, `forecast` and `spending` are Money (js/money.js, js/hours.js, js/forecast.js), split up.
+// `eu` is days in the EU (js/eu.js); `london` is where to live (js/london.js); `today` is what's left
+// of the day and the next shift. After those, the tiles parked by default: `review` (the week in
+// review, Saturday to Monday), `map` (once the sync repo has a map file), and the routine ones.
+export const TILE_IDS = ['pay', 'forecast', 'spending', 'eu', 'london', 'today',
+  'review', 'needs', 'body', 'fuel', 'hebrew', 'goals', 'weeks', 'countdown', 'week', 'map'];
+export const PARKED_BY_DEFAULT = Object.freeze(TILE_IDS.slice(TILE_IDS.indexOf('today') + 1));
+export const DEFAULT_TILES = Object.freeze({ v: 2, order: Object.freeze([...TILE_IDS]), hidden: Object.freeze([...PARKED_BY_DEFAULT]) });
 
 const list = (v) => (Array.isArray(v) ? v : []);
 const unique = (ids) => [...new Set(ids)];
+const fresh = () => ({ v: 2, order: [...DEFAULT_TILES.order], hidden: [...DEFAULT_TILES.hidden] });
 
-export function fromClassic(layout) {
-  const reading = [...list(layout?.[UNDER]), ...list(layout?.columns?.[0]), ...list(layout?.columns?.[1])];
-  const mapped = (ids) => unique(ids.map((id) => CLASSIC_TO_TILE[id]).filter(Boolean));
-  const order = mapped(reading);
-  const hidden = mapped(list(layout?.hidden));
-  const rest = TILE_IDS.filter((id) => !order.includes(id) && id !== 'review');
-  return { v: 1, order: ['review', ...order, ...rest], hidden };
-}
-
+// A v2 arrangement as saved, tidied: unknown ids dropped, repeats dropped, a tile new since it was
+// saved added at the end. Anything else (a v1 arrangement from before Money led, junk) gives the
+// default, once: it is saved as v2 from then on.
 export function normalizeTiles(saved, known = TILE_IDS) {
-  if (!saved || typeof saved !== 'object' || saved.v !== 1 || !Array.isArray(saved.order)) {
-    return { v: 1, order: [...DEFAULT_TILES.order], hidden: [] };
-  }
+  if (!saved || typeof saved !== 'object' || saved.v !== 2 || !Array.isArray(saved.order)) return fresh();
   const order = unique(saved.order.filter((id) => known.includes(id)));
-  // A tile new since the arrangement was saved goes at the end, except the review, which leads.
-  const missing = known.filter((id) => !order.includes(id));
   return {
-    v: 1,
-    order: [...missing.filter((id) => id === 'review'), ...order, ...missing.filter((id) => id !== 'review')],
+    v: 2,
+    order: [...order, ...known.filter((id) => !order.includes(id))],
     hidden: unique(list(saved.hidden).filter((id) => known.includes(id))),
   };
 }
@@ -68,17 +54,20 @@ export function nudgeTile(tiles, id, dir) {
 }
 
 export const hideTile = (tiles, id) => ({ ...tiles, hidden: unique([...tiles.hidden, id]) });
-
+// Brought back from Parked: shown again, straight after the tiles already showing.
 export function showTile(tiles, id) {
-  return { ...moveTile(tiles, id, null), hidden: tiles.hidden.filter((x) => x !== id) };
+  const rest = tiles.order.filter((x) => x !== id);
+  const lastShown = rest.filter((x) => !tiles.hidden.includes(x)).at(-1);
+  rest.splice(lastShown == null ? 0 : rest.indexOf(lastShown) + 1, 0, id);
+  return { ...tiles, order: rest, hidden: tiles.hidden.filter((x) => x !== id) };
 }
 
-export function loadTiles(storage, classicLayout) {
+export function loadTiles(storage) {
   try {
-    const saved = JSON.parse(storage.getItem(TILES_KEY));
-    if (saved && saved.v === 1 && Array.isArray(saved.order)) return normalizeTiles(saved);
-  } catch { /* unreadable: start from the classic layout */ }
-  return fromClassic(classicLayout);
+    return normalizeTiles(JSON.parse(storage.getItem(TILES_KEY)));
+  } catch {
+    return fresh();
+  }
 }
 
 export function saveTiles(storage, tiles) {

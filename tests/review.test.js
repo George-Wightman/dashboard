@@ -53,10 +53,9 @@ test('the targets: Hebrew hours, back mornings, and only the ones there are numb
   assert.equal(r.sessions, null);
 });
 
-test('the review tile comes first, for arrangements saved before it too', () => {
-  assert.equal(TILE_IDS[0], 'review');
-  const old = { v: 1, order: ['needs', 'body', 'fuel', 'hebrew', 'goals', 'weeks', 'countdown', 'week'], hidden: [] };
-  assert.equal(normalizeTiles(old).order[0], 'review');
+test('the review tile is parked by default, and stays a tile', () => {
+  assert.ok(TILE_IDS.includes('review'));
+  assert.ok(normalizeTiles(null).hidden.includes('review'));
 });
 
 test('planning next week hands over to Claude with nothing personal in the address', () => {

@@ -1,19 +1,14 @@
-// Daylight's header: the sky for this moment (js/sky.js), the sun or moon on its arc with a dot for
-// each of today's blocks, and the words over it (js/header.js) — greeting, progress, Claude's brief,
-// time off and the planner's notes (each hidden with × for the rest of the day), any warning — plus
-// the actions the classic header has: sync, ⚑, Arrange, ⚙ and "Update ready".
+// Daylight's header: the sky for this moment (js/sky.js), the sun or moon on its arc, and the words
+// over it (js/header.js): the date line, the greeting and any warning, plus the actions the classic
+// header has: sync, ⚑, Arrange, ⚙ and "Update ready". Since 9 Dec 2026
+// (docs/superpowers/specs/2026-12-09-money-first-home-design.md) the progress line, the Hebrew chip,
+// Claude's and the planner's notes, the block dots and the map's horizon are no longer drawn here.
 
 import { h } from './dom.js';
-import { sunTimes, skyPhase, sunAt, blockDots, SKY_TOP } from '../sky.js';
-import { syncLabel, progressText } from '../header.js';
-import { todaySlots } from '../calendar.js';
-import { todayRows } from '../schedule.js';
-import { LOGOS } from './sources.js';
+import { sunTimes, skyPhase, sunAt, SKY_TOP } from '../sky.js';
+import { syncLabel } from '../header.js';
 import { openFlagPanel } from './flags.js';
 import { setArranging } from './widgets.js';
-import { horizonSvg } from './map.js';
-import { hebrewToday } from '../tiles.js';
-import { openTile } from './tiles.js';
 
 const SVG = 'http://www.w3.org/2000/svg';
 const svg = (tag, attrs = {}, ...children) => {
@@ -44,71 +39,9 @@ function bands() {
     svg('path', { class: 'arc', d: 'M60 280Q720 -120 1380 280', fill: 'none' }));
 }
 
-// The city he's built, along the bottom of the sky (js/ui/map.js horizonSvg). Wider than the header,
-// it drifts from end to end over a few minutes; the drift is set from the clock, so drawing the sky
-// again each minute doesn't jump it back to the start.
-const DRIFT_SECONDS = 240;
-function horizon(ctx) {
-  let got = null;
-  try { got = horizonSvg(ctx); } catch { got = null; }
-  if (!got) return null;
-  const land = h('div', { class: 'dl-horizon-land', style: `--hz-ratio: ${got.ratio.toFixed(3)}; animation-delay: -${((Date.now() / 1000) % (DRIFT_SECONDS * 2)).toFixed(1)}s` });
-  land.innerHTML = got.svg; // drawn by js/ui/map.js from the validated map file
-  const el = h('div', { class: 'dl-horizon', 'aria-hidden': 'true' }, land);
-  requestAnimationFrame(() => {
-    const shift = el.clientWidth - land.offsetWidth;
-    el.classList.toggle('drifts', shift < 0);
-    land.style.setProperty('--hz-shift', `${Math.min(0, shift)}px`);
-  });
-  return el;
-}
-
-// Today's blocks for the arc: each row with a time, done or not.
-function blocksOf(doc, today) {
-  const slots = todaySlots(doc, today);
-  return todayRows(doc, today)
-    .filter((r) => !r.suggested && slots.has(r.item.id))
-    .map((r) => ({ id: r.item.id, title: r.item.title, start: slots.get(r.item.id).start, done: r.done, area: r.item.area ?? null }));
-}
-
-function progress(done, total, pushed) {
-  const text = progressText(done, total, pushed);
-  if (!total) return null;
-  const segs = total <= 12
-    ? h('span', { class: 'dl-segs', role: 'img', 'aria-label': text }, Array.from({ length: total }, (_, i) => h('i', { class: i < done ? 'on' : null })))
-    : null;
-  return h('span', { class: 'dl-progress' }, segs, h('strong', {}, text));
-}
-
-function noteChip(ctx, today, text, lead = null, cls = '') {
-  return h('p', { class: `dl-chip ${cls}`.trim() },
-    lead,
-    // On a phone a note is one line until it's tapped (styles/daylight.css).
-    h('span', { 'data-use': 'note-open', role: 'button', onclick: (e) => e.currentTarget.parentElement.classList.toggle('open') }, text),
-    h('button', { class: 'dl-chip-x', type: 'button', title: 'Hide for today', 'aria-label': `Hide: ${text}`, onclick: () => ctx.hideNote(today, text) }, '×'));
-}
-
-function claudeMark() {
-  const el = h('span', { class: 'src', title: 'From Claude', role: 'img', 'aria-label': 'From Claude' });
-  el.innerHTML = LOGOS.claude; // a fixed string from js/ui/sources.js, never data
-  return el;
-}
-
-// Hebrew, first on the screen: today's minutes against the day's share, opening the Hebrew tile big.
-function hebrewChip(ctx, doc, today) {
-  const hb = hebrewToday(doc, today);
-  if (!hb) return null;
-  return h('button', { class: `dl-hebrew${hb.done ? ' done' : ''}`, type: 'button', 'data-use': 'hebrew-today', title: 'Open Hebrew', onclick: () => openTile(ctx, 'hebrew') },
-    h('span', { class: 'dl-hebrew-name' }, 'Hebrew'),
-    h('span', { class: 'dl-hebrew-bar', 'aria-hidden': 'true' }, h('i', { style: `width: ${Math.round(hb.share * 100)}%` })),
-    h('span', {}, hb.done ? `${hb.text} ✓` : hb.text));
-}
-
 export function renderSky(ctx) {
   const root = document.getElementById('dl-sky');
   const { store, ui } = ctx;
-  const doc = store.doc();
-  const today = store.today();
   const now = new Date();
   const m = ctx.headerModel();
   const times = sunTimes(localKey(now), ctx.place());
@@ -135,23 +68,15 @@ export function renderSky(ctx) {
     sun.up
       ? h('div', { class: 'dl-sun', style: `left: ${pct(sun.x)}; top: ${pct(sun.y)}` })
       : h('div', { class: 'dl-moon', 'aria-hidden': 'true' }),
-    ...blockDots(blocksOf(doc, today), times).map((d) => h('div', {
-      class: `dl-dot${d.done ? ' done' : ''}`, 'data-area': d.area ?? 'none', title: `${d.title}${d.done ? ', done' : ''}`,
-      style: `left: ${pct(d.x)}; top: ${pct(d.y)}`,
-    })),
   ];
 
   const words = h('div', { class: 'dl-sky-words' },
     h('div', { class: 'dl-sky-top' }, h('span', { class: 'dl-date' }, `${m.date} · ${m.time} · ${ctx.place().name}`), actions),
     h('div', { class: 'dl-sky-bottom' },
-      h('div', { class: 'dl-hello' }, h('h1', {}, m.greeting), progress(m.done, m.total, m.pushed.length), hebrewChip(ctx, doc, today)),
+      h('div', { class: 'dl-hello' }, h('h1', {}, m.greeting)),
       h('div', { class: 'dl-notes' },
-        m.warnings.map((w) => h('p', { class: 'dl-chip dl-warning', role: 'status' }, icon(CLOUD), h('span', {}, w))),
-        m.brief ? noteChip(ctx, today, m.brief, claudeMark(), 'dl-brief') : null,
-        m.off ? noteChip(ctx, today, m.off) : null,
-        m.notes.map((n) => noteChip(ctx, today, n)))));
+        m.warnings.map((w) => h('p', { class: 'dl-chip dl-warning', role: 'status' }, icon(CLOUD), h('span', {}, w))))));
 
-  const land = horizon(ctx);
-  root.classList.toggle('has-horizon', !!land);
-  root.replaceChildren(bands(), ...(land ? [land] : []), ...lights, words);
+  root.classList.remove('has-horizon');
+  root.replaceChildren(bands(), ...lights, words);
 }

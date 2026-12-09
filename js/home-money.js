@@ -1,0 +1,82 @@
+// The numbers behind the home screen's three Money tiles (js/ui/home-money.js): Pay, Forecast to
+// London and Spending (docs/superpowers/specs/2026-12-09-money-first-home-design.md). Pure.
+
+import { hoursSummary, grossFor } from './hours.js';
+import { lastCovered, monthActuals, averageSpend, ONE_OFF_CATS } from './money.js';
+import { addDays, daysInMonth } from './dates.js';
+
+const round2 = (n) => Math.round(n * 100) / 100;
+const monthOf = (day) => day.slice(0, 7);
+const monthEnd = (m) => `${m}-${String(daysInMonth(`${m}-01`)).padStart(2, '0')}`;
+const daysBetween = (a, b) => Math.round((Date.parse(b) - Date.parse(a)) / 86400000);
+
+// Pay: the next pay and its hours, split into done, booked and (only when the booked shifts stop
+// before the period's end) projected at his usual hours a week. Projected is never in `net`.
+// Once a payday has passed with no payslip typed in, the tile moves on to the period after it and
+// says which payslip is missing. Money in pounds, as hoursSummary has it.
+export function payTile(doc, today, hoursPerWeek) {
+  const h = hoursSummary(doc, today);
+  const c = h.current, e = h.expected;
+  const take = (hours) => { const g = grossFor(hours, h.pay); return g == null ? null : round2(g * (h.ratio ?? 1)); };
+  const slipMissing = e.payday < today ? e.period : null;
+  if (!slipMissing && e.period !== c.period) {
+    // A period already over, still to be paid: all done, nothing to come.
+    return { period: e.period, to: e.to, payday: e.payday, net: e.net, hours: e.hours, done: e.hours, booked: 0, projected: null, slipMissing: null };
+  }
+  const lastBooked = c.shiftsToCome.reduce((m, s) => (s.day > m ? s.day : m), today);
+  const gap = Math.max(0, daysBetween(lastBooked, c.to));
+  const pHours = hoursPerWeek > 0 && gap > 0 ? round2((hoursPerWeek / 7) * gap) : 0;
+  return {
+    period: c.period, to: c.to, payday: c.payday, net: c.net, hours: c.hours, done: c.done, booked: c.toCome,
+    projected: pHours > 0 ? { hours: pHours, net: take(pHours) } : null,
+    slipMissing,
+  };
+}
+
+// Forecast to London as a line: the pot as recorded over up to three months before the balance the
+// forecast starts from ('real'), then each month's end: 'booked' through the month of the booked
+// next pay (runForecast uses booked hours there), 'trend' after (usual hours, plan spending).
+export function forecastLine(money, fc, expectedPeriod) {
+  if (!money || !fc) return null;
+  const from = fc.from;
+  const since = addDays(from.day, -92);
+  const real = [...money.balances].filter((b) => b.day >= since && b.day <= from.day)
+    .sort((a, b) => a.day.localeCompare(b.day)).map((b) => ({ day: b.day, pot: b.total, kind: 'real' }));
+  const ahead = fc.rows.map((r) => ({ day: monthEnd(r.month), pot: r.pot, kind: r.month <= expectedPeriod ? 'booked' : 'trend' }))
+    .filter((p) => p.day > from.day);
+  return { points: [...real, ...ahead], from, end: fc.end, lowest: fc.lowest, start: fc.start };
+}
+
+// How fresh the forecast is: it starts from the latest balance, so that's the date that matters.
+// Statements can run later than it when the NatWest balance was left out of an import.
+export function freshness(money, fc, today) {
+  const potDay = fc?.from?.day ?? null;
+  const statementsTo = money ? lastCovered(money) : null;
+  return {
+    potDay, statementsTo,
+    needsNatwest: !!(potDay && statementsTo && statementsTo > potDay),
+    stale: !!(potDay && daysBetween(potDay, today) > 30),
+  };
+}
+
+// Spending: the latest month the statements cover (a month with under a week covered gives way to
+// the one before it), its top four categories, and the usual month (the three full months before
+// it), both without the one-off categories. No comparison for a month not yet fully covered.
+const regular = (spend) => Object.fromEntries(Object.entries(spend).filter(([c, v]) => !ONE_OFF_CATS.includes(c) && v > 0));
+const total = (o) => Object.values(o).reduce((t, v) => t + v, 0);
+export function spendingTile(money) {
+  const to = money ? lastCovered(money) : null;
+  if (!to) return null;
+  let month = monthOf(to);
+  let a = monthActuals(money, month);
+  if (!a.full && a.days < 7) {
+    const before = monthActuals(money, monthOf(addDays(`${month}-01`, -1)));
+    if (before.days) { month = before.month; a = before; }
+  }
+  const spend = regular(a.spend);
+  const cats = Object.entries(spend).sort((x, y) => y[1] - x[1]).slice(0, 4).map(([cat, amount]) => ({ cat, amount }));
+  const avg = a.full ? averageSpend(money, `${month}-01`) : null;
+  const usual = avg?.months ? total(regular(avg.spend)) : null;
+  const coveredTo = a.full ? monthEnd(month) : [to, monthEnd(month)].sort()[0];
+  return { month, total: total(spend), cats, usual, partial: !a.full, to: coveredTo };
+}

@@ -8,7 +8,9 @@ const read = (p) => readFileSync(new URL(`../${p}`, import.meta.url), 'utf8');
 test('the Daylight root sits beside the classic screen, which keeps its ids', () => {
   const html = read('index.html');
   // No `hidden` attribute: styles.css forces [hidden] with !important, so CSS on data-screen alone decides.
-  assert.match(html, /<div id="daylight" class="dl">[\s\S]*id="dl-sky"[\s\S]*id="timeline"[\s\S]*id="tiles"/);
+  assert.match(html, /<div id="daylight" class="dl">[\s\S]*id="dl-sky"[\s\S]*id="tiles"/);
+  // Since 9 Dec 2026 the home screen is the sky and the tiles: no timeline column.
+  assert.doesNotMatch(html, /id="timeline"/);
   assert.match(read('styles/daylight.css'), /\.dl \{ display: none; \}\s*:root\[data-screen="daylight"\] \.dl \{ display: block; \}/);
   assert.match(html, /<ul id="list" class="list"><\/ul>/);
   assert.match(html, /href="styles\/daylight\.css"/);
@@ -74,9 +76,9 @@ test('final review: switching screens empties the hidden one, so its old boxes c
   assert.match(read('js/app.js'), /clearOtherScreen\(screen\)/);
 });
 
-test('the minute redraw leaves a focused row or a drag alone', () => {
-  assert.match(read('js/app.js'), /function timelineBusy\(\)/);
-  assert.match(read('js/app.js'), /if \(daylight\(\) && canRun\(\)\) \{ renderSky\(ctx\); if \(!timelineBusy\(\)\) renderTimeline\(ctx\); \}/);
+test('the minute redraw leaves typing in a tile, arranging or a drag alone', () => {
+  assert.match(read('js/app.js'), /function tilesBusy\(\)/);
+  assert.match(read('js/app.js'), /if \(daylight\(\) && canRun\(\)\) \{ renderSky\(ctx\); if \(!tilesBusy\(\)\) renderTiles\(ctx\); \}/);
 });
 
 test('Arrange freezes the timeline, as it does the classic list', () => {
@@ -84,7 +86,7 @@ test('Arrange freezes the timeline, as it does the classic list', () => {
 });
 
 test('before the tiles are first saved, they follow the classic layout from another window', () => {
-  assert.match(read('js/app.js'), /if \(e\.key === LAYOUT_KEY\) \{\s*layout = loadLayout\(localStorage, WIDGET_IDS\);\s*tiles = loadTiles\(localStorage, layout\);/);
+  assert.match(read('js/app.js'), /if \(e\.key === LAYOUT_KEY\) \{\s*layout = loadLayout\(localStorage, WIDGET_IDS\);\s*tiles = loadTiles\(localStorage\);/);
 });
 
 test('a timed row says its calendar block on hover', () => {

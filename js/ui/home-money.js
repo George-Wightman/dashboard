@@ -1,0 +1,104 @@
+// The home screen's three Money tiles (docs/superpowers/specs/2026-12-09-money-first-home-design.md):
+// Pay (the next pay, its hours done, booked and projected), Forecast to London (where he'll be on
+// the start date, as a line that shows how sure each stretch is) and Spending (the latest statement
+// month against a usual one). Each opens its slice of the old Money view (js/ui/money.js) with ⤢.
+
+import { h } from './dom.js';
+import { svg } from './svg.js';
+import { shortWeekday } from '../dates.js';
+import { gbp, categoryLabel, startDay } from '../money.js';
+import { hoursSummary, ordinal } from '../hours.js';
+import { forecastSettings, runForecast } from '../forecast.js';
+import { payTile, forecastLine, freshness, spendingTile } from '../home-money.js';
+import { catColour } from './money.js';
+
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+const monthName = (m) => MONTHS[Number(m.slice(5, 7)) - 1];
+const dayMonth = (d) => `${Number(d.slice(8, 10))} ${monthName(d.slice(0, 7))}`;
+const pounds = (n) => gbp(Math.round(n * 100));
+const hrs = (n) => `${Number.isInteger(n) ? n : n.toFixed(1)} h`;
+const hero = (number, caption) => h('p', { class: 'tile-hero' }, h('span', { class: 'tile-num' }, number), h('span', { class: 'tile-cap' }, caption));
+const usualHours = (money, doc, today) => {
+  try { return forecastSettings(money, doc).hours; } catch { return hoursSummary(doc, today).weeklyAverage; }
+};
+
+export function renderPayTile(ctx, { openPay } = {}) {
+  const doc = ctx.store.doc();
+  const today = ctx.store.today();
+  const money = ctx.money?.() ?? null;
+  const usual = usualHours(money, doc, today);
+  const p = payTile(doc, today, usual);
+  const all = p.done + p.booked + (p.projected?.hours ?? 0);
+  const part = (cls, n) => (n > 0 ? h('i', { class: cls, style: `flex: ${n} 1 0` }) : null);
+  return h('div', { class: 'tile-stack hm-pay' },
+    hero(p.net != null ? pounds(p.net) : hrs(p.hours), `on ${shortWeekday(p.payday)} ${dayMonth(p.payday)} · ${hrs(p.hours)}`),
+    all > 0 ? h('div', { class: 'hm-bar', role: 'img', 'aria-label': `${hrs(p.done)} done, ${hrs(p.booked)} booked${p.projected ? `, about ${hrs(p.projected.hours)} more at your usual hours` : ''}` },
+      part('hm-done', p.done), part('hm-booked', p.booked), part('hm-proj', p.projected?.hours ?? 0)) : null,
+    h('div', { class: 'hm-key' },
+      h('span', {}, h('b', { class: 'hm-done' }), `${hrs(p.done)} done`),
+      p.booked > 0 ? h('span', {}, h('b', { class: 'hm-booked' }), `${hrs(p.booked)} booked`) : null),
+    p.projected
+      ? h('p', { class: 'hm-note' }, h('b', { class: 'hm-proj' }),
+        `+ about ${p.projected.net != null ? pounds(p.projected.net) : hrs(p.projected.hours)} if you work your usual ${hrs(usual)} a week to the ${ordinal(Number(p.to.slice(8, 10)))}`)
+      : p.booked > 0 ? h('p', { class: 'hm-note' }, 'Booked to the end of the pay period.') : null,
+    p.slipMissing ? h('button', { type: 'button', class: 'mo-link hm-slip', onclick: () => { ctx.ui.slipOpen = true; openPay?.(); } }, `Add ${monthName(p.slipMissing)}'s payslip`) : null);
+}
+
+// The forecast's line: time across, pot up; each stretch drawn as sure as it is.
+function forecastChart(line) {
+  const W = 300, H = 92, L = 4, R = 4, T = 8, B = 18;
+  const pts = line.points;
+  const t = (d) => Date.parse(d);
+  const x0 = t(pts[0].day), x1 = t(pts.at(-1).day);
+  const pots = pts.map((p) => p.pot);
+  const lo = Math.min(...pots), hi = Math.max(...pots);
+  const X = (d) => L + ((t(d) - x0) / Math.max(x1 - x0, 1)) * (W - L - R);
+  const Y = (v) => T + (1 - (v - lo) / Math.max(hi - lo, 1)) * (H - T - B);
+  const segs = [];
+  for (let i = 1; i < pts.length; i++) {
+    segs.push(svg('line', { x1: X(pts[i - 1].day), y1: Y(pts[i - 1].pot), x2: X(pts[i].day), y2: Y(pts[i].pot), class: `hm-line ${pts[i].kind}` }));
+  }
+  const labels = pts.filter((p, i) => p.kind !== 'real' || i === 0).map((p) => svg('text', { x: X(p.day), y: H - 4, 'text-anchor': 'middle', class: 'hm-axis' }, monthName(p.day.slice(0, 7))));
+  return svg('svg', { class: 'hm-chart', viewBox: `0 0 ${W} ${H}`, role: 'img', 'aria-label': `Your money each month to ${dayMonth(line.start)}: ${gbp(line.end)} at the end` },
+    lo < 0 && hi > 0 ? svg('line', { x1: L, x2: W - R, y1: Y(0), y2: Y(0), class: 'hm-zero' }) : null,
+    segs,
+    pts.length === 1 ? svg('circle', { cx: X(pts[0].day), cy: Y(pts[0].pot), r: 3, class: 'hm-dot' }) : null,
+    labels);
+}
+
+export function renderForecastTile(ctx) {
+  const doc = ctx.store.doc();
+  const today = ctx.store.today();
+  const money = ctx.money?.() ?? null;
+  const settings = money ? forecastSettings(money, doc) : null;
+  const fc = money ? runForecast({ money, doc, today, settings }) : null;
+  if (!fc) return h('div', { class: 'tile-stack' }, h('p', { class: 'muted' }, `Add your statements under Spending to see where you'll be on ${dayMonth(startDay(doc))}.`));
+  const line = forecastLine(money, fc, hoursSummary(doc, today).expected.period);
+  const f = freshness(money, fc, today);
+  const sample = (kind, label) => h('span', {}, svg('svg', { viewBox: '0 0 18 6', class: 'hm-sample' }, svg('line', { x1: 0, y1: 3, x2: 18, y2: 3, class: `hm-line ${kind}` })), label);
+  return h('div', { class: 'tile-stack hm-forecast' },
+    h('div', { class: 'hm-heroes' },
+      hero(gbp(fc.end), `on ${dayMonth(fc.start)}`),
+      // The low point only when it's below where he ends up: otherwise it's the same number twice.
+      fc.lowest.pot < fc.end ? h('p', { class: 'hm-lowest' }, h('span', { class: 'hm-mid' }, gbp(fc.lowest.pot)), h('span', { class: 'tile-cap' }, `lowest, ${monthName(fc.lowest.month)}`)) : null),
+    forecastChart(line),
+    h('div', { class: 'hm-key' }, sample('real', 'statements'), sample('booked', 'booked shifts'), sample('trend', `your usual ${hrs(settings.hours)} a week`)),
+    h('p', { class: `hm-fresh${f.stale ? ' stale' : ''}` },
+      `From your pot on ${dayMonth(f.potDay)}`,
+      f.needsNatwest ? ` · statements to ${dayMonth(f.statementsTo)}, add your NatWest balance` : '',
+      f.stale ? '. Add statements to bring it up to date.' : ''));
+}
+
+export function renderSpendingTile(ctx) {
+  const money = ctx.money?.() ?? null;
+  const s = spendingTile(money);
+  if (!s) return h('div', { class: 'tile-stack' }, h('p', { class: 'muted' }, 'Open Spending and add your statements to see where your money goes.'));
+  const max = Math.max(...s.cats.map((c) => c.amount), 1);
+  return h('div', { class: 'tile-stack hm-spend' },
+    hero(gbp(s.total), s.partial ? `in ${monthName(s.month)} so far (to ${dayMonth(s.to)})` : `in ${monthName(s.month)}${s.usual != null ? ` · usual ${gbp(s.usual)}` : ''}`),
+    s.cats.length ? h('ul', { class: 'hm-cats' }, s.cats.map((c) => h('li', {},
+      h('span', {}, categoryLabel(c.cat)),
+      h('i', { class: `hm-catbar ${catColour(c.cat)}`, style: `width: ${Math.max(4, Math.round((c.amount / max) * 100))}%` }),
+      h('span', { class: 'n' }, gbp(c.amount))))) : null);
+}
+

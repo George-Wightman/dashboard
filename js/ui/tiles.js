@@ -1,8 +1,9 @@
-// Daylight's tiles beside the timeline: Needs you, Body, Hebrew, Goals, Your weeks, Countdown, EU
-// days and This week. Each is a coloured card with one job; most reuse the classic widget's content (restyled
-// by styles/daylight.css), Body and Hebrew add a big number on top (js/tiles.js), and those with a
-// long view open it big with ⤢. In Arrange mode tiles can be dragged (or nudged with ↑ ↓ on touch and
-// narrow windows), hidden, and brought back. The arrangement is this device's own (js/tiles.js).
+// Daylight's tiles, the whole home screen under the sky since 9 Dec 2026
+// (docs/superpowers/specs/2026-12-09-money-first-home-design.md): Money as Pay, Forecast and
+// Spending, then EU days, London and Today; the rest parked (Body, Hebrew, Goals, …), each a chip in
+// the Parked row at the bottom that brings it back. Each tile is a coloured card with one job; those
+// with a long view open it big with ⤢. In Arrange mode tiles can be dragged (or nudged with ↑ ↓ on
+// touch and narrow windows) and parked. The arrangement is this device's own (js/tiles.js).
 
 import { h } from './dom.js';
 import { moveTile, nudgeTile, hideTile, showTile, bodyHero, hebrewHero, daylightShows } from '../tiles.js';
@@ -20,7 +21,9 @@ import { hebrewMinutesId } from '../tiles.js';
 import { openBig } from './big.js';
 import { renderMapTile, renderMapBig } from './map.js';
 import { renderEuTile, renderEuBig } from './eu.js';
-import { renderMoneyTile, renderMoneyBig } from './money.js';
+import { renderPayBig, renderForecastBig, renderSpendingBig } from './money.js';
+import { renderPayTile, renderForecastTile, renderSpendingTile } from './home-money.js';
+import { renderTodayTile } from './today-tile.js';
 import { renderLondonTile, renderLondonBig } from './london.js';
 
 // Parts of a tile one under the other, or nothing when none has anything to show.
@@ -48,6 +51,11 @@ const withHero = (hero, content) => {
 };
 
 export const TILES = [
+  // Money, split in three (js/ui/home-money.js); each opens its slice of the old Money view.
+  { id: 'pay', title: 'Pay', area: 'money', render: (ctx) => renderPayTile(ctx, { openPay: () => openBig(ctx, BY_ID.get('pay')) }), big: renderPayBig },
+  { id: 'forecast', title: 'Forecast to London', area: 'money', render: renderForecastTile, big: renderForecastBig },
+  { id: 'spending', title: 'Spending', area: 'money', render: renderSpendingTile, big: renderSpendingBig },
+  { id: 'today', title: 'Today', area: 'today', render: renderTodayTile },
   { id: 'review', title: 'Week in review', area: 'review', render: renderReview, big: renderReviewBig },
   { id: 'needs', title: 'Needs you', area: 'needs', render: renderNeeds },
   {
@@ -67,8 +75,7 @@ export const TILES = [
   { id: 'countdown', title: 'Countdown', area: 'countdown', render: renderCountdown },
   // Days in the EU (js/ui/eu.js): the calendar to mark them is its big view.
   { id: 'eu', title: 'EU days', area: 'eu', render: (ctx) => renderEuTile({ ...ctx, openEu: () => openBig(ctx, BY_ID.get('eu')) }), big: renderEuBig },
-  // Money with Hours inside (js/ui/money.js), and where to live in London (js/ui/london.js).
-  { id: 'money', title: 'Money', area: 'money', render: renderMoneyTile, big: renderMoneyBig },
+  // Where to live in London (js/ui/london.js).
   { id: 'london', title: 'London', area: 'london', render: renderLondonTile, big: (ctx) => mapSafely(() => renderLondonBig(ctx)) },
   // The map (js/ui/map.js): its picture opens it big too. A map that can't draw says so in its own
   // tile rather than taking the rest of the screen with it.
@@ -88,7 +95,8 @@ const BY_ID = new Map(TILES.map((t) => [t.id, t]));
 // A tile asked for from outside (a home-screen widget's ?big=fuel): opened big when it has a big
 // view, otherwise brought into view and lit for a moment.
 export function openTile(ctx, id) {
-  const tile = BY_ID.get(id);
+  // Money was one tile until 9 Dec 2026: an old ?big=money link opens the forecast.
+  const tile = BY_ID.get(id === 'money' ? 'forecast' : id);
   if (!tile) return;
   if (tile.big) { openBig(ctx, tile); return; }
   const el = document.querySelector(`[data-tile="${id}"]`);
@@ -121,7 +129,7 @@ function arrangeBar(ctx, tile) {
     grip.addEventListener('dragstart', (e) => { e.dataTransfer.setData('text/x-tile', tile.id); e.dataTransfer.effectAllowed = 'move'; });
     bar.append(grip);
   }
-  bar.append(h('button', { class: 'link', type: 'button', onclick: () => ctx.setTiles(hideTile(tiles, tile.id)) }, 'Hide'));
+  bar.append(h('button', { class: 'link', type: 'button', onclick: () => ctx.setTiles(hideTile(tiles, tile.id)) }, 'Park'));
   return bar;
 }
 
@@ -163,11 +171,12 @@ export function renderTiles(ctx) {
     const end = h('div', { class: 'tile-drop' }, 'Drop here to put it last');
     dropBefore(end, ctx, null);
     els.push(end);
-    const hidden = tiles.hidden.map((id) => BY_ID.get(id)).filter(Boolean);
-    if (hidden.length) {
-      els.push(h('div', { class: 'tile-add' }, h('span', { class: 'muted' }, 'Add a tile:'),
-        hidden.map((t) => h('button', { class: 'dl-btn', type: 'button', onclick: () => ctx.setTiles(showTile(ctx.tiles(), t.id)) }, `+ ${t.title}`))));
-    }
+  }
+  // Parked: the tiles not on the screen now, kept with their data. One tap brings one back.
+  const parked = tiles.hidden.map((id) => BY_ID.get(id)).filter(Boolean);
+  if (parked.length) {
+    els.push(h('div', { class: 'tile-parked', role: 'group', 'aria-label': 'Parked tiles' }, h('span', { class: 'muted' }, 'Parked'),
+      parked.map((t) => h('button', { class: 'dl-chip-btn', type: 'button', title: `Bring ${t.title} back`, onclick: () => ctx.setTiles(showTile(ctx.tiles(), t.id)) }, t.title))));
   }
   root.replaceChildren(...els);
   restoreFocus(root, kept);

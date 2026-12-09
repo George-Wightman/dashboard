@@ -28,7 +28,6 @@ import { syncLabel, headerModel, progressText } from './header.js';
 import { placeFor } from './sky.js';
 import { runMealPass } from './photos.js';
 import { renderSky } from './ui/sky.js';
-import { renderTimeline } from './ui/timeline.js';
 import { renderTiles, openTile } from './ui/tiles.js';
 import { paintSnap, openSnap } from './ui/snap.js';
 import { openHebrewLog } from './ui/hebrewlog.js';
@@ -87,7 +86,7 @@ const hebrew = { state: 'off', at: null, error: null, words: null, strong: null,
 const WIDE = matchMedia('(min-width: 1500px)');
 let layout = loadLayout(localStorage, WIDGET_IDS);
 // Daylight's tiles (js/tiles.js): this device's own too, started from the arrangement above.
-let tiles = loadTiles(localStorage, layout);
+let tiles = loadTiles(localStorage);
 // The map's private files (js/map/files.js): the last good copies, refreshed with sync now and then.
 // Kept in IndexedDB (js/bigstore.js), not localStorage: they are big, and localStorage's allowance is
 // shared with the Hebrew app at this address. Read a moment after the page starts, so empty until then.
@@ -339,7 +338,6 @@ function applyLook() {
 function render() {
   if (daylight()) {
     renderSky(ctx);
-    renderTimeline(ctx);
     renderTiles(ctx);
   } else {
     renderHeader();
@@ -499,8 +497,9 @@ function typing() {
 let dragging = false;
 document.addEventListener('dragstart', () => { dragging = true; });
 document.addEventListener('dragend', () => { dragging = false; });
-function timelineBusy() {
-  return dragging || !!document.activeElement?.closest?.('#timeline');
+// The tiles hold still while he's arranging them or typing in one.
+function tilesBusy() {
+  return dragging || !!ui.arranging || !!document.activeElement?.closest?.('#tiles');
 }
 
 function canRun() {
@@ -660,13 +659,13 @@ window.addEventListener('unhandledrejection', (e) => { try { usage.error(e.reaso
 window.addEventListener('storage', (e) => {
   // Another window on this device rearranged the widgets: follow it, once nothing is being typed.
   if (e.key === TILES_KEY) {
-    tiles = loadTiles(localStorage, layout);
+    tiles = loadTiles(localStorage);
     whenIdle().then(render);
     return;
   }
   if (e.key === LAYOUT_KEY) {
     layout = loadLayout(localStorage, WIDGET_IDS);
-    tiles = loadTiles(localStorage, layout);
+    tiles = loadTiles(localStorage);
     whenIdle().then(render);
     return;
   }
@@ -688,8 +687,8 @@ setInterval(() => {
   applyLook();
   checkRollover();
   usage.tick();
-  // The sun and the now line move: Daylight's sky redraws each minute, never over typing.
-  if (daylight() && canRun()) { renderSky(ctx); if (!timelineBusy()) renderTimeline(ctx); }
+  // The sun and what's left of today move: Daylight's sky and tiles redraw each minute, never over typing.
+  if (daylight() && canRun()) { renderSky(ctx); if (!tilesBusy()) renderTiles(ctx); }
   lockDay();
   if (!document.hidden) updater.check({ gap: IDLE_CHECK_GAP });
   scheduler.poll().catch(() => {});
