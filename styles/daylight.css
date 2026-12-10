@@ -625,6 +625,19 @@ dialog.hebrew-log { width: min(400px, calc(100vw - 24px)); height: auto; margin:
 .hm-cats li { display: grid; grid-template-columns: 7.5em minmax(0, 1fr) auto; align-items: center; gap: 8px; }
 .hm-cats .n { font-variant-numeric: tabular-nums; }
 .hm-catbar { display: block; height: 8px; border-radius: 4px; }
+/* The charts at the foot of Pay and Spending, filling the tile down to its bottom. */
+.tile-stack.hm-pay, .tile-stack.hm-spend { flex: 1; }
+.hm-foot { margin-top: auto; padding-top: 8px; display: flex; flex-direction: column; gap: 4px; }
+.hm-foot-head { margin: 0; font-size: 12px; font-weight: 700; color: var(--muted); display: flex; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+.hm-ref-key { display: inline-flex; align-items: center; gap: 5px; font-weight: 600; }
+.hm-ref-key .hm-ref { stroke-width: 1.5; }
+.hm-b-done { fill: var(--viz-3); }
+.hm-b-booked { fill: color-mix(in srgb, var(--viz-3) 45%, var(--tile-bg)); }
+.hm-b-spend { fill: color-mix(in srgb, var(--tile-ink) 55%, var(--tile-bg)); }
+.hm-b-part { fill: color-mix(in srgb, var(--tile-ink) 25%, var(--tile-bg)); stroke: color-mix(in srgb, var(--tile-ink) 55%, var(--tile-bg)); stroke-width: 1; stroke-dasharray: 3 2; }
+.hm-now-box { fill: color-mix(in srgb, var(--tile-ink) 7%, transparent); }
+.hm-fig { fill: var(--tile-ink); font-size: 10px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.hm-ref { stroke: var(--tile-ink); stroke-opacity: .45; stroke-width: 1; stroke-dasharray: 4 3; }
 .hm-day { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; font-size: 15px; }
 .hm-day li { display: flex; gap: 12px; align-items: baseline; }
 .hm-time { flex: none; width: 3.2em; font-variant-numeric: tabular-nums; color: var(--muted); font-size: 14px; }

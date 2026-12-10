@@ -9,7 +9,7 @@ import { shortWeekday } from '../dates.js';
 import { gbp, categoryLabel, startDay } from '../money.js';
 import { hoursSummary, ordinal } from '../hours.js';
 import { forecastSettings, runForecast } from '../forecast.js';
-import { payTile, forecastLine, forecastRange, freshness, spendingTile } from '../home-money.js';
+import { payTile, forecastLine, forecastRange, freshness, spendingTile, weeklyHours, spendingMonths } from '../home-money.js';
 import { catColour } from './money.js';
 
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
@@ -21,6 +21,52 @@ const hero = (number, caption) => h('p', { class: 'tile-hero' }, h('span', { cla
 const usualHours = (money, doc, today) => {
   try { return forecastSettings(money, doc).hours; } catch { return hoursSummary(doc, today).weeklyAverage; }
 };
+
+// A small bar chart for a tile's foot: one bar a column, each stacked from `parts` ({ n, cls }), an
+// optional figure over it, a label under some, and a dashed line across at `line` ({ n, label }).
+function barChart({ bars, line = null, aria }) {
+  const W = 300, H = 104, T = 14, B = 16, gap = 4;
+  const max = Math.max(...bars.map((b) => b.parts.reduce((t, p) => t + p.n, 0)), line?.n ?? 0, 1) * 1.08;
+  const w = (W - gap * (bars.length - 1)) / bars.length;
+  const Y = (v) => T + (1 - v / max) * (H - T - B);
+  const cols = bars.map((b, i) => {
+    const x = i * (w + gap);
+    let top = H - B;
+    const rects = b.parts.filter((p) => p.n > 0).map((p) => {
+      const hgt = (H - B) - Y(p.n);
+      top -= hgt;
+      return svg('rect', { x, y: top, width: w, height: Math.max(hgt, 0), rx: 2.5, class: p.cls });
+    });
+    return svg('g', { class: b.now ? 'hm-now' : null },
+      svg('title', {}, b.title),
+      b.now ? svg('rect', { x: x - 1.5, y: T - 4, width: w + 3, height: H - B - T + 6, rx: 4, class: 'hm-now-box' }) : null,
+      rects,
+      b.figure ? svg('text', { x: x + w / 2, y: Math.max(top - 3, 9), 'text-anchor': 'middle', class: 'hm-fig' }, b.figure) : null,
+      b.label ? svg('text', { x: x + w / 2, y: H - 3, 'text-anchor': 'middle', class: 'hm-axis' }, b.label) : null);
+  });
+  return svg('svg', { class: 'hm-chart hm-bars', viewBox: `0 0 ${W} ${H}`, role: 'img', 'aria-label': aria },
+    cols,
+    line ? svg('line', { x1: 0, x2: W, y1: Y(line.n), y2: Y(line.n), class: 'hm-ref' }) : null);
+}
+
+// A chart's heading, with the dashed line's key beside it (kept off the bars, where it would collide).
+const footHead = (text, line) => h('p', { class: 'hm-foot-head' }, h('span', {}, text),
+  line ? h('span', { class: 'hm-ref-key' }, svg('svg', { viewBox: '0 0 18 6', class: 'hm-sample' }, svg('line', { x1: 0, y1: 3, x2: 18, y2: 3, class: 'hm-ref' })), line.label) : null);
+
+// Pay's foot: hours week by week, the weeks ahead as booked so far, against the hours he's set.
+function weeksChart(doc, today, usual) {
+  const weeks = weeklyHours(doc, today);
+  const bars = weeks.map((w, i) => ({
+    now: w.now,
+    parts: [{ n: w.done, cls: 'hm-b-done' }, { n: w.booked, cls: 'hm-b-booked' }],
+    label: w.now ? 'now' : i % 3 === 0 ? dayMonth(w.start) : null,
+    title: `Week of ${dayMonth(w.start)}: ${hrs(w.done)} done${w.booked ? `, ${hrs(w.booked)} booked` : ''}`,
+  }));
+  const line = usual > 0 ? { n: usual, label: `your set ${hrs(usual)}` } : null;
+  return h('div', { class: 'hm-foot' },
+    footHead('Hours a week', line),
+    barChart({ bars, line, aria: `Hours each week: ${weeks.map((w) => hrs(w.done + w.booked)).join(', ')}` }));
+}
 
 export function renderPayTile(ctx, { openPay } = {}) {
   const doc = ctx.store.doc();
@@ -41,7 +87,8 @@ export function renderPayTile(ctx, { openPay } = {}) {
       ? h('p', { class: 'hm-note' }, h('b', { class: 'hm-proj' }),
         `+ about ${p.projected.net != null ? pounds(p.projected.net) : hrs(p.projected.hours)} if you work your usual ${hrs(usual)} a week to the ${ordinal(Number(p.to.slice(8, 10)))}`)
       : p.booked > 0 ? h('p', { class: 'hm-note' }, 'Booked to the end of the pay period.') : null,
-    p.slipMissing ? h('button', { type: 'button', class: 'mo-link hm-slip', onclick: () => { ctx.ui.slipOpen = true; openPay?.(); } }, `Add ${monthName(p.slipMissing)}'s payslip`) : null);
+    p.slipMissing ? h('button', { type: 'button', class: 'mo-link hm-slip', onclick: () => { ctx.ui.slipOpen = true; openPay?.(); } }, `Add ${monthName(p.slipMissing)}'s payslip`) : null,
+    weeksChart(doc, today, usual));
 }
 
 // The forecast's line: time across, pot up; each stretch drawn as sure as it is. Behind it, from
@@ -123,6 +170,25 @@ export function renderSpendingTile(ctx) {
     s.cats.length ? h('ul', { class: 'hm-cats' }, s.cats.map((c) => h('li', {},
       h('span', {}, categoryLabel(c.cat)),
       h('i', { class: `hm-catbar ${catColour(c.cat)}`, style: `width: ${Math.max(4, Math.round((c.amount / max) * 100))}%` }),
-      h('span', { class: 'n' }, gbp(c.amount))))) : null);
+      h('span', { class: 'n' }, gbp(c.amount))))) : null,
+    monthsChart(money, s));
+}
+
+// Spending's foot: each month's regular spending, against the usual month.
+function monthsChart(money, s) {
+  const months = spendingMonths(money, s.month);
+  if (months.length < 2) return null;
+  const k = (n) => (n >= 100000 ? `£${(n / 100000).toFixed(1)}k` : gbp(n));
+  const bars = months.map((m) => ({
+    now: m.month === s.month,
+    parts: [{ n: m.total, cls: m.full ? 'hm-b-spend' : 'hm-b-part' }],
+    figure: k(m.total),
+    label: monthName(m.month),
+    title: `${monthName(m.month)}: ${gbp(m.total)}${m.full ? '' : ' so far'}`,
+  }));
+  const line = s.usual != null ? { n: s.usual, label: `usual ${gbp(s.usual)}` } : null;
+  return h('div', { class: 'hm-foot' },
+    footHead('A month, one-offs left out', line),
+    barChart({ bars, line, aria: `Spending each month: ${months.map((m) => `${monthName(m.month)} ${gbp(m.total)}`).join(', ')}` }));
 }
 

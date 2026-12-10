@@ -1,10 +1,10 @@
 // The numbers behind the home screen's three Money tiles (js/ui/home-money.js): Pay, Forecast to
 // London and Spending (docs/superpowers/specs/2026-12-09-money-first-home-design.md). Pure.
 
-import { hoursSummary, grossFor, averageHours, quietHours } from './hours.js';
+import { hoursSummary, grossFor, averageHours, quietHours, shifts } from './hours.js';
 import { runForecast } from './forecast.js';
 import { lastCovered, monthActuals, averageSpend, ONE_OFF_CATS } from './money.js';
-import { addDays, daysInMonth } from './dates.js';
+import { addDays, daysInMonth, weekStart } from './dates.js';
 
 const round2 = (n) => Math.round(n * 100) / 100;
 const monthOf = (day) => day.slice(0, 7);
@@ -102,4 +102,35 @@ export function spendingTile(money) {
   const usual = avg?.months ? total(regular(avg.spend)) : null;
   const coveredTo = a.full ? monthEnd(month) : [to, monthEnd(month)].sort()[0];
   return { month, total: total(spend), cats, usual, partial: !a.full, to: coveredTo };
+}
+
+// Pay's chart: his hours week by week (Monday to Sunday), `back` weeks before this one, this one, and
+// `ahead` weeks after it. `done` is worked (today's shifts count as done), `booked` is still to come.
+export function weeklyHours(doc, today, back = 9, ahead = 3) {
+  const counted = shifts(doc).filter((s) => s.counted);
+  const thisWeek = weekStart(today);
+  const out = [];
+  for (let i = -back; i <= ahead; i++) {
+    const start = addDays(thisWeek, 7 * i);
+    const end = addDays(start, 6);
+    let done = 0, booked = 0;
+    for (const s of counted) {
+      if (s.day < start || s.day > end) continue;
+      if (s.day <= today) done += s.minutes / 60; else booked += s.minutes / 60;
+    }
+    out.push({ start, done: round2(done), booked: round2(booked), now: i === 0 });
+  }
+  return out;
+}
+
+// Spending's chart: the regular spending (one-offs left out) of each month up to the tile's month,
+// `n` of them at most, each with how much of it the statements cover.
+export function spendingMonths(money, upTo, n = 6) {
+  const out = [];
+  for (let m = upTo; out.length < n; m = monthOf(addDays(`${m}-01`, -1))) {
+    const a = monthActuals(money, m);
+    if (!a.days) break;
+    out.unshift({ month: m, total: total(regular(a.spend)), full: a.full });
+  }
+  return out;
 }

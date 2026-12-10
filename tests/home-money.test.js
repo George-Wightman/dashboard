@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { payTile, forecastLine, freshness, spendingTile, forecastRange } from '../js/home-money.js';
+import { payTile, forecastLine, freshness, spendingTile, forecastRange, weeklyHours, spendingMonths } from '../js/home-money.js';
 import { PAY_ID, payslipId, averageHours, quietHours } from '../js/hours.js';
 import { START_ID } from '../js/money.js';
 import { emptyMoney } from '../js/money.js';
@@ -138,4 +138,25 @@ test('forecastRange: the forecast at his recent hours, his six-month hours and n
   assert.deepEqual(r.none.points.map((p) => p.day), ['2027-01-31', '2027-02-28']);
   assert.ok(r.recent.end > r.quiet.end && r.quiet.end > r.none.end);
   assert.equal(forecastRange({ money: null, doc: d, today: '2026-12-09', settings }), null);
+});
+
+test('weeklyHours: weeks back, this week split into done and booked, and booked weeks ahead', () => {
+  const recs = [shift('a', '2026-11-24', 4), shift('b', '2026-12-07', 3), shift('c', '2026-12-10', 5), shift('d', '2026-12-15', 6)];
+  const w = weeklyHours(doc(recs), '2026-12-09', 2, 1);
+  assert.deepEqual(w, [
+    { start: '2026-11-23', done: 4, booked: 0, now: false },
+    { start: '2026-11-30', done: 0, booked: 0, now: false },
+    { start: '2026-12-07', done: 3, booked: 5, now: true },
+    { start: '2026-12-14', done: 0, booked: 6, now: false },
+  ]);
+});
+
+test('spendingMonths: regular spending a month, back to where the statements start', () => {
+  const m = ledger();
+  const months = spendingMonths(m, '2026-10', 6);
+  assert.deepEqual(months.map((x) => x.month), ['2026-08', '2026-09', '2026-10']);
+  assert.equal(months[1].total, 30 * 1000 + 3000); // the car left out
+  assert.ok(months.every((x) => x.full));
+  assert.equal(spendingMonths(m, '2026-10', 2).length, 2);
+  assert.equal(spendingMonths(m, '2026-11', 6).at(-1).full, false);
 });
