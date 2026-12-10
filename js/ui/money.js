@@ -12,6 +12,7 @@ import { shortDate, shortWeekday, addDays, daysInMonth } from '../dates.js';
 import { moneySummary, compare, gbp, startDay, START_ID, categoryLabel, inOut, wherePlaces, isCovered, UNNAMED, ONE_OFF_CATS, lastCovered } from '../money.js';
 import { hoursSummary, ordinal, periodEndId, prevMonth, payslipId } from '../hours.js';
 import { forecastParts } from './forecast.js';
+import { freshnessLine } from './home-money.js';
 import { addStatementsButton, importView, moveConfirm, moveSelect, shopsBlock, undoLine } from './statements.js';
 
 const signed = (p) => `${p > 0 ? '+' : ''}${gbp(p)}`;
@@ -367,7 +368,7 @@ export function renderForecastBig(ctx) {
     money?.plan?.length ? h('ul', { class: 'mo-list' }, money.plan.map((p) => h('li', {}, `${monthName(p.month, true)} · ${p.label} · ${p.kind === 'income' ? '+' : '−'}${gbp(p.amount)}${p.cat ? ` (${categoryLabel(p.cat)})` : ''}`))) : null);
   if (!parts) return h('div', { class: 'big money' }, h('p', { class: 'mo-empty' }, 'The forecast starts from your statements: add them under Spending.'), settings);
   return h('div', { class: 'big money fc-page' },
-    h('div', { class: 'fc-side' }, bigSection('Month by month to the start date', parts.answer), settings),
+    h('div', { class: 'fc-side' }, freshnessLine(money, doc, today), bigSection('Month by month to the start date', parts.answer), settings),
     parts.assumptions ? h('div', { class: 'fc-main' }, bigSection('Assumptions', parts.assumptions)) : null);
 }
 

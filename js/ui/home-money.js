@@ -154,10 +154,19 @@ export function renderForecastTile(ctx) {
     forecastChart(line, range),
     h('div', { class: 'hm-key' }, sample('real', 'statements'), sample('booked', 'booked shifts'), sample('trend', `your set ${hrs(settings.hours)} a week`)),
     range ? rangeLine(range, fc.start) : null,
-    h('p', { class: `hm-fresh${f.stale ? ' stale' : ''}` },
-      `From your pot on ${dayMonth(f.potDay)}`,
-      f.needsNatwest ? ` · statements to ${dayMonth(f.statementsTo)}, add your NatWest balance` : '',
-      f.stale ? '. Add statements to bring it up to date.' : ''));
+    // Which balance it starts from lives on the Forecast page; here only when it's out of date.
+    f.stale ? h('p', { class: 'hm-fresh stale' }, `From your pot on ${dayMonth(f.potDay)}. Add statements to bring it up to date.`) : null);
+}
+
+// The Forecast page's first line: the balance it starts from, and what's missing.
+export function freshnessLine(money, doc, today) {
+  const settings = forecastSettings(money, doc);
+  const f = freshness(money, runForecast({ money, doc, today, settings }), today);
+  if (!f.potDay) return null;
+  return h('p', { class: `hm-fresh${f.stale ? ' stale' : ''}` },
+    `From your pot on ${dayMonth(f.potDay)}`,
+    f.needsNatwest ? ` · statements to ${dayMonth(f.statementsTo)}, add your NatWest balance` : '',
+    f.stale ? '. Add statements to bring it up to date.' : '');
 }
 
 export function renderSpendingTile(ctx) {
