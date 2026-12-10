@@ -1,5 +1,5 @@
 // Dashboard calendar planner — built by `npm run build-planner` from planner/ and js/. Don't edit by hand.
-var PLANNER_BUILD = 'e83e6024';
+var PLANNER_BUILD = 'bf97fea1';
 
 // ---- planner/shims.js
 const __planner_shims = (() => {
@@ -7499,6 +7499,18 @@ function hoursSummary(doc, today) {
   return { pay, ratio, paidTo, period, periodHours, current, expected, weeks, weeklyAverage, slips: withCalendar, notCounted, upcoming };
 }
 
+// Hours a week over the last `n` full weeks (Monday to Sunday; this week, still going, left out).
+// When his shifts start later than that, only the weeks since his first shift count.
+function averageHours(doc, today, n) {
+  const end = weekStart(today);
+  const counted = shifts(doc).filter((s) => s.counted && s.day < end);
+  if (!counted.length) return 0;
+  const first = weekStart(counted.reduce((m, s) => (s.day < m ? s.day : m), counted[0].day));
+  const start = [addDays(end, -7 * n), first].sort().at(-1);
+  const weeks = Math.round((Date.parse(end) - Date.parse(start)) / (7 * 86400000));
+  return weeks > 0 ? round2(hoursIn(counted, (s) => s.day >= start && s.day < end) / weeks) : 0;
+}
+
 // Expected take-home in each month from `from` to `to` (inclusive, YYYY-MM): unpaid hours already done
 // or booked, plus the weekly average for the period's days not yet booked. { month: { net, booked, guessed } }.
 function payForecast(doc, today, from, to) {
@@ -7527,7 +7539,7 @@ function ordinal(n) {
   if (t >= 11 && t <= 13) return `${n}th`;
   return `${n}${({ 1: 'st', 2: 'nd', 3: 'rd' })[n % 10] ?? 'th'}`;
 }
-return { UPCOMING_ID, PAY_ID, countId, payslipId, periodEndId, DEFAULT_PAY, isShiftTitle, paySettings, nextMonth, prevMonth, payPeriodOf, paydayOf, shifts, payslips, netRatio, grossFor, periodWindow, payPeriods, hoursSummary, payForecast, ordinal };
+return { UPCOMING_ID, PAY_ID, countId, payslipId, periodEndId, DEFAULT_PAY, isShiftTitle, paySettings, nextMonth, prevMonth, payPeriodOf, paydayOf, shifts, payslips, netRatio, grossFor, periodWindow, payPeriods, hoursSummary, averageHours, payForecast, ordinal };
 })();
 
 // ---- planner/hours.js

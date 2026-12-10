@@ -608,6 +608,14 @@ dialog.hebrew-log { width: min(400px, calc(100vw - 24px)); height: auto; margin:
 .hm-line.trend { stroke-dasharray: 1 6; stroke-opacity: .9; }
 .hm-zero { stroke: var(--tile-ink); stroke-opacity: .3; stroke-width: 1; }
 .hm-dot { fill: var(--viz-3); }
+.hm-band { fill: color-mix(in srgb, var(--viz-3) 20%, transparent); stroke: none; }
+.hm-none { fill: none; stroke: var(--tile-ink); stroke-opacity: .35; stroke-width: 1.5; stroke-dasharray: 3 4; }
+.hm-range { margin: 0; font-size: 13px; color: var(--muted); }
+.hm-range > span { white-space: nowrap; }
+.hm-range strong { color: var(--tile-ink); font-variant-numeric: tabular-nums; }
+.hm-range b { display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 5px; vertical-align: -1px; }
+.hm-band-key { background: color-mix(in srgb, var(--viz-3) 35%, transparent); }
+.hm-none-key { box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--tile-ink) 40%, transparent); }
 .hm-axis { fill: var(--muted); font-size: 10px; }
 .hm-sample { width: 18px; height: 6px; overflow: visible; }
 .hm-sample .hm-line { stroke-width: 2.5; }

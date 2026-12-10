@@ -1,7 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { payTile, forecastLine, freshness, spendingTile } from '../js/home-money.js';
-import { PAY_ID, payslipId } from '../js/hours.js';
+import { payTile, forecastLine, freshness, spendingTile, forecastRange } from '../js/home-money.js';
+import { PAY_ID, payslipId, averageHours } from '../js/hours.js';
+import { START_ID } from '../js/money.js';
 import { emptyMoney } from '../js/money.js';
 import { emptyDoc } from '../js/doc.js';
 import { addDays } from '../js/dates.js';
@@ -96,4 +97,33 @@ test('Spending: the latest month with a week covered, top four without one-offs,
   assert.deepEqual([sofar.month, sofar.partial, sofar.usual, sofar.to, sofar.total], ['2026-11', true, null, '2026-11-10', 10000]);
   assert.equal(spendingTile(null), null);
   assert.equal(spendingTile(emptyMoney()), null);
+});
+
+test('averageHours: full weeks only, and only since his first shift', () => {
+  // Wed 9 Dec 2026: this week (from Mon 7 Dec) is left out.
+  const recs = [shift('a', '2026-11-30', 6), shift('b', '2026-12-03', 6), shift('c', '2026-11-24', 4), shift('d', '2026-12-08', 9)];
+  // His first shift was the week of 23 Nov: 16 h over 2 weeks, however far back he asks.
+  assert.equal(averageHours(doc(recs), '2026-12-09', 4), 8);
+  assert.equal(averageHours(doc(recs), '2026-12-09', 26), 8);
+  // With a shift the week of 5 Oct: 16 h over the 4 weeks from 9 Nov; 18 h over the 9 weeks from 5 Oct.
+  const more = [...recs, shift('e', '2026-10-06', 2)];
+  assert.equal(averageHours(doc(more), '2026-12-09', 4), 4);
+  assert.equal(averageHours(doc(more), '2026-12-09', 26), 2);
+  assert.equal(averageHours(doc([]), '2026-12-09', 4), 0);
+});
+
+test('forecastRange: the forecast at his recent hours, his six-month hours and none, after the booked pay', () => {
+  const d = doc([shift('a', '2026-11-30', 7), shift('b', '2026-12-03', 7), shift('c', '2026-09-01', 4)]);
+  d.calendar[START_ID] = { id: START_ID, status: 'active', day: '2027-03-01' };
+  const m = ledger();
+  m.balances = [{ day: '2026-11-30', total: 200000 }];
+  const settings = { hours: 5, spend: { groceries: 30000 }, away: {}, flights: { count: 0, price: 0 }, oneOffs: [] };
+  const r = forecastRange({ money: m, doc: d, today: '2026-12-09', settings });
+  assert.equal(r.recent.hours, 3.5); // 14 h over 4 weeks
+  assert.ok(r.longer.hours < r.recent.hours);
+  assert.equal(r.none.hours, 0);
+  // December is the booked pay's month: the cases part from January.
+  assert.deepEqual(r.none.points.map((p) => p.day), ['2027-01-31', '2027-02-28']);
+  assert.ok(r.recent.end > r.longer.end && r.longer.end > r.none.end);
+  assert.equal(forecastRange({ money: null, doc: d, today: '2026-12-09', settings }), null);
 });
