@@ -1,7 +1,7 @@
 // The numbers behind the home screen's three Money tiles (js/ui/home-money.js): Pay, Forecast to
 // London and Spending (docs/superpowers/specs/2026-12-09-money-first-home-design.md). Pure.
 
-import { hoursSummary, grossFor, averageHours } from './hours.js';
+import { hoursSummary, grossFor, averageHours, quietHours } from './hours.js';
 import { runForecast } from './forecast.js';
 import { lastCovered, monthActuals, averageSpend, ONE_OFF_CATS } from './money.js';
 import { addDays, daysInMonth } from './dates.js';
@@ -48,21 +48,26 @@ export function forecastLine(money, fc, expectedPeriod) {
   return { points: [...real, ...ahead], from, end: fc.end, lowest: fc.lowest, start: fc.start };
 }
 
-// The range around the forecast: the same forecast at the hours he's actually worked lately (the last
-// four weeks, and the last six months) and with no more shifts at all. Each is the month-ends after
-// the booked pay's month, where the cases part from the line (they share everything before it).
-export const RANGE = [{ key: 'recent', weeks: 4, label: 'last 4 weeks' }, { key: 'longer', weeks: 26, label: '6 months' }, { key: 'none', weeks: 0, label: 'no more shifts' }];
+// The range around the forecast: the same forecast at the hours he's worked over the last four
+// weeks, at a down spell's hours (his quietest four working weeks in a row of the last six months,
+// js/hours.js quietHours; six months' average until there's such a run), and with no more shifts.
+// Each is the month-ends after the booked pay's month, where the cases part from the line.
 export function forecastRange({ money, doc, today, settings }) {
   if (!money || !settings) return null;
   const after = hoursSummary(doc, today).expected.period;
-  const out = {};
-  for (const r of RANGE) {
-    const hours = r.weeks ? averageHours(doc, today, r.weeks) : 0;
-    const f = runForecast({ money, doc, today, settings, hours });
+  const quiet = quietHours(doc, today);
+  const cases = {
+    recent: { hours: averageHours(doc, today, 4), label: 'last 4 weeks' },
+    quiet: quiet ? { hours: quiet.hours, label: 'a quiet spell', from: quiet.from, to: quiet.to } : { hours: averageHours(doc, today, 26), label: '6 months' },
+    none: { hours: 0, label: 'no more shifts' },
+  };
+  for (const c of Object.values(cases)) {
+    const f = runForecast({ money, doc, today, settings, hours: c.hours });
     if (!f) return null;
-    out[r.key] = { hours, label: r.label, end: f.end, points: f.rows.filter((x) => x.month > after).map((x) => ({ day: monthEnd(x.month), pot: x.pot })) };
+    c.end = f.end;
+    c.points = f.rows.filter((x) => x.month > after).map((x) => ({ day: monthEnd(x.month), pot: x.pot }));
   }
-  return out;
+  return cases;
 }
 
 // How fresh the forecast is: it starts from the latest balance, so that's the date that matters.

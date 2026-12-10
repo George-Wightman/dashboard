@@ -45,12 +45,12 @@ export function renderPayTile(ctx, { openPay } = {}) {
 }
 
 // The forecast's line: time across, pot up; each stretch drawn as sure as it is. Behind it, from
-// where the booked pay ends, a band between the pot at his last four weeks' hours and at his last six
-// months' (the range he's actually been working), and a faint line for no more shifts at all.
+// where the booked pay ends, a band between the pot at his last four weeks' hours and at a quiet
+// spell's (js/home-money.js forecastRange), and a faint line for no more shifts at all.
 function forecastChart(line, range) {
   const W = 300, H = 108, L = 4, R = 4, T = 8, B = 18;
   const pts = line.points;
-  const cases = range ? [range.recent, range.longer, range.none] : [];
+  const cases = range ? [range.recent, range.quiet, range.none] : [];
   const t = (d) => Date.parse(d);
   const x0 = t(pts[0].day), x1 = t(pts.at(-1).day);
   const pots = [...pts.map((p) => p.pot), ...cases.flatMap((c) => c.points.map((p) => p.pot))];
@@ -65,7 +65,7 @@ function forecastChart(line, range) {
   const fork = [...pts].reverse().find((p) => p.kind !== 'trend');
   const path = (c) => [fork, ...c.points].map((p) => `${X(p.day).toFixed(1)},${Y(p.pot).toFixed(1)}`);
   const behind = range && fork && range.none.points.length ? [
-    svg('polygon', { class: 'hm-band', points: [...path(range.recent), ...path(range.longer).reverse()].join(' ') }),
+    svg('polygon', { class: 'hm-band', points: [...path(range.recent), ...path(range.quiet).reverse()].join(' ') }),
     svg('polyline', { class: 'hm-none', points: path(range.none).join(' ') }),
   ] : [];
   const labels = pts.filter((p, i) => p.kind !== 'real' || i === 0).map((p) => svg('text', { x: X(p.day), y: H - 4, 'text-anchor': 'middle', class: 'hm-axis' }, monthName(p.day.slice(0, 7))));
@@ -79,8 +79,10 @@ function forecastChart(line, range) {
 
 // What each case ends at, highest first: "On 1 May: £3,820 at 14 h a week (last 4 weeks) · …".
 function rangeLine(range, start) {
-  const cases = [range.recent, range.longer].sort((a, b) => b.end - a.end);
-  const item = (c, mark) => h('span', {}, h('b', { class: mark }), h('strong', {}, gbp(c.end)), ` at ${hrs(c.hours)} (${c.label})`);
+  const cases = [range.recent, range.quiet].sort((a, b) => b.end - a.end);
+  // A quiet spell says which weeks it was, on hover.
+  const item = (c, mark) => h('span', { title: c.from ? `Your quietest four working weeks in a row: ${dayMonth(c.from)} – ${dayMonth(c.to)}` : null },
+    h('b', { class: mark }), h('strong', {}, gbp(c.end)), ` at ${hrs(c.hours)} (${c.label})`);
   return h('p', { class: 'hm-range' }, `On ${dayMonth(start)}: `,
     item(cases[0], 'hm-band-key'), ' · ', item(cases[1], 'hm-band-key'), ' · ',
     h('span', {}, h('b', { class: 'hm-none-key' }), h('strong', {}, gbp(range.none.end)), ' with no more shifts'));

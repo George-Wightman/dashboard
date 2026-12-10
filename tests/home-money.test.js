@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { payTile, forecastLine, freshness, spendingTile, forecastRange } from '../js/home-money.js';
-import { PAY_ID, payslipId, averageHours } from '../js/hours.js';
+import { PAY_ID, payslipId, averageHours, quietHours } from '../js/hours.js';
 import { START_ID } from '../js/money.js';
 import { emptyMoney } from '../js/money.js';
 import { emptyDoc } from '../js/doc.js';
@@ -112,6 +112,16 @@ test('averageHours: full weeks only, and only since his first shift', () => {
   assert.equal(averageHours(doc([]), '2026-12-09', 4), 0);
 });
 
+test('quietHours: the quietest four weeks in a row he worked every week; a week off breaks a run', () => {
+  // Weeks from Mon 2 Nov 2026 (today Wed 9 Dec: weeks to Sun 6 Dec count). Hours: 10, 0, 3, 5, 2.
+  const recs = [shift('a', '2026-11-03', 10), shift('b', '2026-11-17', 3), shift('c', '2026-11-24', 5), shift('d', '2026-12-01', 2)];
+  // With the week off (9 Nov) nothing qualifies: 4 weeks all worked is needed.
+  assert.equal(quietHours(doc(recs), '2026-12-09'), null);
+  // Another worked week (10 Nov) gives runs 10,1,3,5 = 4.75 and 1,3,5,2 = 2.75.
+  const q = quietHours(doc([...recs, shift('e', '2026-11-10', 1)]), '2026-12-09');
+  assert.deepEqual(q, { hours: 2.75, from: '2026-11-09', to: '2026-12-06' });
+});
+
 test('forecastRange: the forecast at his recent hours, his six-month hours and none, after the booked pay', () => {
   const d = doc([shift('a', '2026-11-30', 7), shift('b', '2026-12-03', 7), shift('c', '2026-09-01', 4)]);
   d.calendar[START_ID] = { id: START_ID, status: 'active', day: '2027-03-01' };
@@ -120,10 +130,12 @@ test('forecastRange: the forecast at his recent hours, his six-month hours and n
   const settings = { hours: 5, spend: { groceries: 30000 }, away: {}, flights: { count: 0, price: 0 }, oneOffs: [] };
   const r = forecastRange({ money: m, doc: d, today: '2026-12-09', settings });
   assert.equal(r.recent.hours, 3.5); // 14 h over 4 weeks
-  assert.ok(r.longer.hours < r.recent.hours);
+  // No four worked weeks in a row yet: the quiet case falls back to six months' average.
+  assert.equal(r.quiet.label, '6 months');
+  assert.ok(r.quiet.hours < r.recent.hours);
   assert.equal(r.none.hours, 0);
   // December is the booked pay's month: the cases part from January.
   assert.deepEqual(r.none.points.map((p) => p.day), ['2027-01-31', '2027-02-28']);
-  assert.ok(r.recent.end > r.longer.end && r.longer.end > r.none.end);
+  assert.ok(r.recent.end > r.quiet.end && r.quiet.end > r.none.end);
   assert.equal(forecastRange({ money: null, doc: d, today: '2026-12-09', settings }), null);
 });

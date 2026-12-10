@@ -1,5 +1,5 @@
 {
-  "id": "a0415c9aba25b8061e1ae86e4f246dc62cdb82024d825641d8cd61a859872569",
+  "id": "6d22c775e1ef2649c1a74f8f24b6d76b5be96c149e4cea94161f5b247f44eaaa",
   "files": {
     "./": "33d4c77958a7f4c61c09103c0ca77746e390ad2d7c99e7ff2e77a8341ed96b92",
     "index.html": "33d4c77958a7f4c61c09103c0ca77746e390ad2d7c99e7ff2e77a8341ed96b92",
@@ -85,7 +85,7 @@
     "js/travel.js": "7d8f5f622fc64fbf6bd8d35801f2e0fdf30f3794748ec3983190160fbe06df5f",
     "js/eu.js": "3314b696c4b8f0d2c8dfc54fbc887be99617027ae01274d386d9a59223fa6f3e",
     "js/ui/eu.js": "bdd94d52268b3cf0a53b28fa63b018420e80c1cc9ddc06092b03facbc79e453d",
-    "js/hours.js": "12115110bf29a8952bdd44488be5735606864c65db0e1c7f83b2a3f8a48c0a26",
+    "js/hours.js": "deb25b80c6040d705876d9bc7a7417a5f0c6453e2e197aba4efcb1ab185b454f",
     "js/money.js": "98fb629ed40fbd73113d60e807f64a0fceb97044672748caf9626b6b1d373928",
     "js/money-rules.js": "abe2892f48d27fab6838270c1746114fcc3ccc86eadf8e5edf810fcb2ebc4ceb",
     "js/money-import.js": "50e2d5e1d7369669c2f7be4a5efc7a231f615816f7d6889c0adbc250725d68d9",
@@ -97,8 +97,8 @@
     "js/ui/money.js": "2e00af8a42f94b4fb0a928441cacc02bb24373bd901887c3402caa51fb534ebd",
     "js/forecast.js": "5a58aafbb920eacdd0788b0bcf0791b0a3f472ad6a1fddd6c5ae6b3444236971",
     "js/ui/forecast.js": "008c48e228b16b5d46c3fcc23b4d5248e30b9261ed6aa97a5ba30acb2fc39707",
-    "js/home-money.js": "bedc0288e6638b49fcffb9f586c31ae1d798722c572dbc8615851c83b99e1f9d",
-    "js/ui/home-money.js": "0095205628199456e3a6ba7f3df814f496f21c5faf0534ac02c95df9068bb4f2",
+    "js/home-money.js": "3c1d2cdcb83a083cb4fdf254525d7a1dd264ff997cc7b7a5acca18d41ce7508e",
+    "js/ui/home-money.js": "5eed7b574533cf67d9115d874ce51e202afbfebbc0347a04b328ae1d1aea15d5",
     "js/ui/today-tile.js": "7d405e2892beb8a99b8d9544c7cc39cb83c2c26925f565b1079de00ec5519cb4",
     "js/ui/london.js": "78f8309eaf7e69bfceb13389f660a834f039e59d4b1be5b8dd16c528479f9e39",
     "js/ui/svg.js": "9c672f1bc3e7ddb89d25dc33c22a8cd564d71126e0b3ea60d01d533931b377c1",

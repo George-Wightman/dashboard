@@ -208,6 +208,27 @@ export function averageHours(doc, today, n) {
   return weeks > 0 ? round2(hoursIn(counted, (s) => s.day >= start && s.day < end) / weeks) : 0;
 }
 
+// What a down spell of the job looks like: the quietest `run` full weeks in a row, within the last
+// `back` full weeks, in which he worked every week (a week with no shifts at all is a break, not the
+// job going quiet). { hours a week, from, to } or null when no such run exists yet.
+export function quietHours(doc, today, run = 4, back = 26) {
+  const end = weekStart(today);
+  const counted = shifts(doc).filter((s) => s.counted && s.day < end);
+  const weeks = [];
+  for (let i = back; i >= 1; i--) {
+    const start = addDays(end, -7 * i);
+    weeks.push({ start, hours: hoursIn(counted, (s) => s.day >= start && s.day <= addDays(start, 6)) });
+  }
+  let best = null;
+  for (let i = 0; i + run <= weeks.length; i++) {
+    const span = weeks.slice(i, i + run);
+    if (span.some((w) => !(w.hours > 0))) continue;
+    const hours = round2(span.reduce((t, w) => t + w.hours, 0) / run);
+    if (!best || hours < best.hours) best = { hours, from: span[0].start, to: addDays(span.at(-1).start, 6) };
+  }
+  return best;
+}
+
 // Expected take-home in each month from `from` to `to` (inclusive, YYYY-MM): unpaid hours already done
 // or booked, plus the weekly average for the period's days not yet booked. { month: { net, booked, guessed } }.
 export function payForecast(doc, today, from, to) {
