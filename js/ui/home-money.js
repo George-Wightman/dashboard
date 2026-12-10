@@ -24,8 +24,8 @@ const usualHours = (money, doc, today) => {
 
 // A small bar chart for a tile's foot: one bar a column, each stacked from `parts` ({ n, cls }), an
 // optional figure over it, a label under some, and a dashed line across at `line` ({ n, label }).
-function barChart({ bars, line = null, aria }) {
-  const W = 300, H = 104, T = 14, B = 16, gap = 4;
+function barChart({ bars, line = null, aria, W = 300, H = 104 }) {
+  const T = 14, B = 16, gap = W > 400 ? 8 : 4;
   const max = Math.max(...bars.map((b) => b.parts.reduce((t, p) => t + p.n, 0)), line?.n ?? 0, 1) * 1.08;
   const w = (W - gap * (bars.length - 1)) / bars.length;
   const Y = (v) => T + (1 - v / max) * (H - T - B);
@@ -53,19 +53,27 @@ function barChart({ bars, line = null, aria }) {
 const footHead = (text, line) => h('p', { class: 'hm-foot-head' }, h('span', {}, text),
   line ? h('span', { class: 'hm-ref-key' }, svg('svg', { viewBox: '0 0 18 6', class: 'hm-sample' }, svg('line', { x1: 0, y1: 3, x2: 18, y2: 3, class: 'hm-ref' })), line.label) : null);
 
-// Pay's foot: hours week by week, the weeks ahead as booked so far, against the hours he's set.
-function weeksChart(doc, today, usual) {
-  const weeks = weeklyHours(doc, today);
+// Hours week by week, the weeks ahead as booked so far, against the hours he's set: at the foot of
+// the Pay tile, and wider (more weeks, each week's hours over its bar) on the Pay page.
+export function weeksChart(doc, today, usual, { wide = false } = {}) {
+  const weeks = wide ? weeklyHours(doc, today, 11, 4) : weeklyHours(doc, today);
+  const every = wide ? 2 : 3;
   const bars = weeks.map((w, i) => ({
     now: w.now,
     parts: [{ n: w.done, cls: 'hm-b-done' }, { n: w.booked, cls: 'hm-b-booked' }],
-    label: w.now ? 'now' : i % 3 === 0 ? dayMonth(w.start) : null,
+    figure: wide && w.done + w.booked > 0 ? String(Math.round(w.done + w.booked)) : null,
+    label: w.now ? 'now' : (i - weeks.findIndex((x) => x.now)) % every === 0 ? dayMonth(w.start) : null,
     title: `Week of ${dayMonth(w.start)}: ${hrs(w.done)} done${w.booked ? `, ${hrs(w.booked)} booked` : ''}`,
   }));
   const line = usual > 0 ? { n: usual, label: `your set ${hrs(usual)}` } : null;
   return h('div', { class: 'hm-foot' },
     footHead('Hours a week', line),
-    barChart({ bars, line, aria: `Hours each week: ${weeks.map((w) => hrs(w.done + w.booked)).join(', ')}` }));
+    barChart({ bars, line, aria: `Hours each week: ${weeks.map((w) => hrs(w.done + w.booked)).join(', ')}`, ...(wide ? { W: 640, H: 150 } : {}) }));
+}
+
+// The Pay page's chart: his set hours come from the forecast's settings, as on the tile.
+export function payPageChart(ctx, doc, today) {
+  return weeksChart(doc, today, usualHours(ctx.money?.() ?? null, doc, today), { wide: true });
 }
 
 export function renderPayTile(ctx, { openPay } = {}) {
@@ -189,7 +197,7 @@ function monthsChart(money, s) {
   if (months.length < 2) return null;
   const k = (n) => (n >= 100000 ? `£${(n / 100000).toFixed(1)}k` : gbp(n));
   const bars = months.map((m) => ({
-    now: m.month === s.month,
+    // No "now" box here: the latest month is just where the statements end (it read as an extra bar).
     parts: [{ n: m.total, cls: m.full ? 'hm-b-spend' : 'hm-b-part' }],
     figure: k(m.total),
     label: monthName(m.month),

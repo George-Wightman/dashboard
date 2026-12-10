@@ -12,7 +12,7 @@ import { shortDate, shortWeekday, addDays, daysInMonth } from '../dates.js';
 import { moneySummary, compare, gbp, startDay, START_ID, categoryLabel, inOut, wherePlaces, isCovered, UNNAMED, ONE_OFF_CATS, lastCovered } from '../money.js';
 import { hoursSummary, ordinal, periodEndId, prevMonth, payslipId } from '../hours.js';
 import { forecastParts } from './forecast.js';
-import { freshnessLine } from './home-money.js';
+import { freshnessLine, payPageChart } from './home-money.js';
 import { addStatementsButton, importView, moveConfirm, moveSelect, shopsBlock, undoLine } from './statements.js';
 
 const signed = (p) => `${p > 0 ? '+' : ''}${gbp(p)}`;
@@ -276,23 +276,14 @@ function hoursBlock(ctx, doc, today) {
   const s = hoursSummary(doc, today);
   const open = !!ctx.ui.periodOpen;
   const toggle = () => { ctx.ui.periodOpen = !open; ctx.render(); };
-  const hi = Math.max(1, ...s.weeks.map((w) => w.hours));
-  const W = 640, H = 120, L = 8, R = 8, T = 16, B = 22;
-  const bw = (W - L - R) / s.weeks.length - 6;
-  const X = (i) => L + ((i + 0.5) / s.weeks.length) * (W - L - R);
-  const Y = (v) => T + (1 - v / hi) * (H - T - B);
-  const weekChart = svg('svg', { class: 'mo-chart mo-weeks', viewBox: `0 0 ${W} ${H}`, role: 'img', 'aria-label': `Hours each week, the last 12 weeks; average ${s.weeklyAverage} h` },
-    s.weeks.map((w, i) => svg('g', {},
-      w.hours ? svg('rect', { x: X(i) - bw / 2, y: Y(w.hours), width: bw, height: Math.max(0, H - B - Y(w.hours)), rx: 3, class: 'mo-hbar' }, tip(`Week of ${shortDate(w.start)}: ${w.hours} h`)) : null,
-      w.hours ? svg('text', { x: X(i), y: Y(w.hours) - 4, 'text-anchor': 'middle', class: 'mo-axis' }, String(Math.round(w.hours))) : null,
-      i % 2 === 1 || s.weeks.length <= 6 ? svg('text', { x: X(i), y: H - 6, 'text-anchor': 'middle', class: 'mo-axis' }, shortDate(w.start)) : null)));
   return h('div', { class: 'mo-hours' },
     h('div', { class: 'mo-stats' },
       h('button', { type: 'button', class: `mo-stat mo-stat-btn${open ? ' on' : ''}`, 'aria-expanded': String(open), 'aria-controls': 'mo-period', onclick: toggle },
         h('span', { class: 'mo-n' }, `${s.periodHours} h`), h('span', { class: 'mo-t' }, `this pay period (to ${shortDate(s.current.to)})`, h('i', { class: 'mo-more', 'aria-hidden': 'true' }, open ? '▴' : '▾'))),
       stat(`${s.weeklyAverage} h`, 'a week, last 8 weeks')),
     open ? periodDetail(ctx, s, today) : null,
-    weekChart,
+    // The same chart as the Pay tile's, wider: weeks worked, this one, and the weeks booked ahead.
+    payPageChart(ctx, doc, today),
     s.slips.length ? fold('Payslips against your calendar',
       h('table', { class: 'mo-table mo-slips' }, h('thead', {}, h('tr', {}, h('th', {}, 'Paid'), h('th', { class: 'n' }, 'Hours'), h('th', { class: 'n' }, 'Calendar'), h('th', { class: 'n' }, 'Net'))),
         h('tbody', {}, [...s.slips].reverse().map((p) => h('tr', {},
