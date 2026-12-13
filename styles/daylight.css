@@ -636,7 +636,8 @@ dialog.hebrew-log { width: min(400px, calc(100vw - 24px)); height: auto; margin:
 .hm-b-booked { fill: color-mix(in srgb, var(--viz-3) 45%, var(--tile-bg, var(--dl-card))); }
 .hm-b-spend { fill: color-mix(in srgb, var(--tile-ink, var(--dl-ink)) 55%, var(--tile-bg, var(--dl-card))); }
 .hm-b-part { fill: color-mix(in srgb, var(--tile-ink, var(--dl-ink)) 25%, var(--tile-bg, var(--dl-card))); stroke: color-mix(in srgb, var(--tile-ink, var(--dl-ink)) 55%, var(--tile-bg, var(--dl-card))); stroke-width: 1; stroke-dasharray: 3 2; }
-.hm-now-box { fill: color-mix(in srgb, var(--tile-ink, var(--dl-ink)) 7%, transparent); }
+/* This week is marked by its label alone: a box behind the bar read as an extra, unexplained bar. */
+.hm-now .hm-axis { font-weight: 800; fill: var(--tile-ink, var(--dl-ink)); }
 .hm-fig { fill: var(--tile-ink, var(--dl-ink)); font-size: 10px; font-weight: 700; font-variant-numeric: tabular-nums; }
 .hm-ref { stroke: var(--tile-ink, var(--dl-ink)); stroke-opacity: .45; stroke-width: 1; stroke-dasharray: 4 3; }
 .hm-day { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; font-size: 15px; }

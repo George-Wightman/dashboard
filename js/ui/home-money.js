@@ -39,7 +39,6 @@ function barChart({ bars, line = null, aria, W = 300, H = 104 }) {
     });
     return svg('g', { class: b.now ? 'hm-now' : null },
       svg('title', {}, b.title),
-      b.now ? svg('rect', { x: x - 1.5, y: T - 4, width: w + 3, height: H - B - T + 6, rx: 4, class: 'hm-now-box' }) : null,
       rects,
       b.figure ? svg('text', { x: x + w / 2, y: Math.max(top - 3, 9), 'text-anchor': 'middle', class: 'hm-fig' }, b.figure) : null,
       b.label ? svg('text', { x: x + w / 2, y: H - 3, 'text-anchor': 'middle', class: 'hm-axis' }, b.label) : null);
