@@ -46,6 +46,9 @@ export function attention(doc, today) {
   // The planner's weekly archive (planner/archive.js): what it couldn't write stays in data.json.
   const archive = doc.calendar?.['archive:status'];
   if (archive?.status === 'active' && archive.lastError) lines.push(`Planner: ${archive.lastError}`);
+  // Shifts from RotaCloud (planner/rota.js): while this shows, the calendar's shifts may be out of date.
+  const rota = doc.calendar?.['rota-status'];
+  if (rota?.status === 'active' && rota.lastError) lines.push(`Planner: ${rota.lastError}`);
   for (const item of items.filter((i) => open(i) && i.details?.deadline < today).slice(0, 5)) lines.push(`${quote(item.title)} is past its target deadline ${item.details.deadline}`);
   for (const item of items.filter((i) => open(i) && i.date <= today && blockers(doc, i, today).length).slice(0, 5)) lines.push(`${quote(item.title)}: ${blockers(doc, item, today).join('; ')}`);
   for (const run of Object.values(doc.workflowRuns ?? {}).filter((r) => r.result === 'failed').sort((a, b) => b.updated.localeCompare(a.updated)).slice(0, 3)) lines.push(`Rule needs attention: ${doc.rules?.[run.ruleId]?.title ?? run.ruleId} — ${run.error}`);

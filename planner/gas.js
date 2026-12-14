@@ -24,6 +24,7 @@ import { syncRoutines } from './routines.js';
 import { syncHealth } from './health.js';
 import { recordShifts } from './work.js';
 import { recordUpcoming } from './hours.js';
+import { syncRota } from './rota.js';
 import { syncDuolingo } from './duolingo.js';
 import { readProperty, writeProperty, deleteProperty, propertyParts } from './properties.js';
 import { processWorkflows } from '../js/workflow.js';
@@ -79,7 +80,7 @@ export function createPlanner({
   const get = (k) => props().getProperty(k);
   const put = (k, v) => props().setProperty(k, String(v));
   const drop = (k) => props().deleteProperty(k);
-  const clean = (text) => scrubText(String(text), [get('TICK_SECRET'), get('HEBREW_TOKEN'), get('GITHUB_TOKEN'), get('GEMINI_KEY'), get('HEVY_KEY'), get('HEALTH_CLIENT_SECRET'), get('HEALTH_REFRESH_TOKEN'), get('MIND_ROUTINE_TOKEN'), get('VAPID_PRIVATE')].filter(Boolean));
+  const clean = (text) => scrubText(String(text), [get('TICK_SECRET'), get('HEBREW_TOKEN'), get('GITHUB_TOKEN'), get('GEMINI_KEY'), get('HEVY_KEY'), get('HEALTH_CLIENT_SECRET'), get('HEALTH_REFRESH_TOKEN'), get('MIND_ROUTINE_TOKEN'), get('VAPID_PRIVATE'), get('ROTA_FEED_URL')].filter(Boolean));
   const log = (text) => Logger.log(clean(text));
   const cache = textCache((() => { try { return CacheService?.getScriptCache?.() ?? null; } catch { return null; } })(), (s) => sha256Hex(s));
   const dayStartHour = () => {
@@ -122,17 +123,48 @@ export function createPlanner({
     return false;
   }
 
-  function calendars() {
+  // Google's calendar list as it gives it (the RotaCloud step needs a subscription's own name, its URL).
+  function calendarEntries() {
     const out = [];
     let pageToken;
     do {
       const res = Calendar.CalendarList.list({ maxResults: 250, pageToken });
-      for (const c of res.items ?? []) {
-        out.push({ id: c.id, name: c.summaryOverride || c.summary || c.id, primary: !!c.primary, backgroundColor: c.backgroundColor, accessRole: c.accessRole });
-      }
+      out.push(...(res.items ?? []));
       pageToken = res.nextPageToken;
     } while (pageToken);
     return out;
+  }
+
+  function calendars(entries = calendarEntries()) {
+    return entries.map((c) => ({ id: c.id, name: c.summaryOverride || c.summary || c.id, primary: !!c.primary, backgroundColor: c.backgroundColor, accessRole: c.accessRole }));
+  }
+
+  // Shifts from RotaCloud's feed into the planner's own calendar (planner/rota.js), before the
+  // calendars are read, so a shift booked a minute ago is planned around in this run. Returns the
+  // calendar list with the copy it isn't reading left out. Never stops the planner: a problem goes in
+  // `rota-status`, which the app's attention list shows, written only when it changes.
+  function rota(store, t) {
+    let entries = calendarEntries();
+    let hide = new Set();
+    try {
+      const r = syncRota({
+        Calendar, cals: entries, props: { get, put, drop }, now, log,
+        request: (url) => { const res = UrlFetchApp.fetch(url, { muteHttpExceptions: true }); return { status: res.getResponseCode(), text: res.getContentText() }; },
+        hash: (text) => sha256Hex(text).slice(0, 32),
+      });
+      hide = r.hide;
+      if (r.wrote) put('LAST_WRITE', now().getTime());
+      if (r.created) entries = calendarEntries();
+      const lastError = r.error ? clean(r.error) : null;
+      if (lastError) log(lastError);
+      const prev = store.doc().calendar?.['rota-status'];
+      if ((prev?.lastError ?? null) !== lastError || (r.wrote && prev?.day !== logicalDay(t, dayStartHour()))) {
+        store.putCalendar('rota-status', { lastError, day: logicalDay(t, dayStartHour()), lastChange: r.wrote ? t.toISOString() : prev?.lastChange ?? null });
+      }
+    } catch (err) {
+      log(clean(`RotaCloud step failed: ${err?.message ?? err}`));
+    }
+    return calendars(entries.filter((c) => !hide.has(c.id)));
   }
 
   function eventColors() {
@@ -472,7 +504,8 @@ export function createPlanner({
       watch.lap('tag');
       let doc = store.doc();
       const { config } = readPlannerConfig(doc);
-      const cals = calendars();
+      const cals = rota(store, t);
+      watch.lap('rota');
       const { watched, find } = resolveCalendars(cals, config);
       const today = logicalDay(t, dayStartHour());
       const events = listEvents(watched.map((c) => c.id), at(addDays(today, -1), '00:00').toISOString(), at(addDays(today, config.days), '04:00').toISOString());
