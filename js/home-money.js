@@ -1,7 +1,7 @@
 // The numbers behind the home screen's three Money tiles (js/ui/home-money.js): Pay, Forecast to
 // London and Spending (docs/superpowers/specs/2026-12-09-money-first-home-design.md). Pure.
 
-import { hoursSummary, grossFor, averageHours, quietHours, shifts } from './hours.js';
+import { hoursSummary, grossFor, averageHours, quietHours, shifts, payPeriods } from './hours.js';
 import { runForecast } from './forecast.js';
 import { lastCovered, monthActuals, averageSpend, ONE_OFF_CATS } from './money.js';
 import { addDays, daysInMonth, weekStart } from './dates.js';
@@ -118,7 +118,19 @@ export function weeklyHours(doc, today, back = 9, ahead = 3) {
       if (s.day < start || s.day > end) continue;
       if (s.day <= today) done += s.minutes / 60; else booked += s.minutes / 60;
     }
-    out.push({ start, done: round2(done), booked: round2(booked), now: i === 0 });
+    out.push({ start, done: round2(done), booked: round2(booked), now: i === 0, periodFrom: null });
+  }
+  // Where a pay period starts: periods rarely start on a Monday, so each start is marked at the
+  // break between weeks nearest it (Mon–Thu before its week, Fri–Sun after). `periodFrom` is the
+  // first day of the period that starts at a week's left edge; the chart's own first edge is skipped.
+  const { periodOf } = payPeriods(doc);
+  const first = out[0].start, last = addDays(out[out.length - 1].start, 6);
+  for (let d = addDays(first, -3); d <= last; d = addDays(d, 1)) {
+    if (periodOf(d) === periodOf(addDays(d, -1))) continue;
+    const wk = weekStart(d);
+    const edge = daysBetween(wk, d) <= 3 ? wk : addDays(wk, 7);
+    const i = out.findIndex((w) => w.start === edge);
+    if (i > 0) out[i].periodFrom = d;
   }
   return out;
 }

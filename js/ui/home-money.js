@@ -43,7 +43,13 @@ function barChart({ bars, line = null, aria, W = 300, H = 104 }) {
       b.figure ? svg('text', { x: x + w / 2, y: Math.max(top - 3, 9), 'text-anchor': 'middle', class: 'hm-fig' }, b.figure) : null,
       b.label ? svg('text', { x: x + w / 2, y: H - 3, 'text-anchor': 'middle', class: 'hm-axis' }, b.label) : null);
   });
+  // A faint line in the gap before a bar that starts a new pay period, its date on hover.
+  const breaks = bars.map((b, i) => (b.divide ? svg('g', { class: 'hm-period' },
+    svg('title', {}, b.divide),
+    svg('line', { x1: i * (w + gap) - gap / 2, x2: i * (w + gap) - gap / 2, y1: 0, y2: H - B }),
+    svg('line', { x1: i * (w + gap) - gap / 2, x2: i * (w + gap) - gap / 2, y1: 0, y2: H - B, class: 'hm-period-hit' })) : null));
   return svg('svg', { class: 'hm-chart hm-bars', viewBox: `0 0 ${W} ${H}`, role: 'img', 'aria-label': aria },
+    breaks,
     cols,
     line ? svg('line', { x1: 0, x2: W, y1: Y(line.n), y2: Y(line.n), class: 'hm-ref' }) : null);
 }
@@ -63,6 +69,7 @@ export function weeksChart(doc, today, usual, { wide = false } = {}) {
     figure: wide && w.done + w.booked > 0 ? String(Math.round(w.done + w.booked)) : null,
     label: w.now ? 'now' : (i - weeks.findIndex((x) => x.now)) % every === 0 ? dayMonth(w.start) : null,
     title: `Week of ${dayMonth(w.start)}: ${hrs(w.done)} done${w.booked ? `, ${hrs(w.booked)} booked` : ''}`,
+    divide: w.periodFrom ? `Pay period from ${dayMonth(w.periodFrom)}` : null,
   }));
   const line = usual > 0 ? { n: usual, label: `your set ${hrs(usual)}` } : null;
   return h('div', { class: 'hm-foot' },

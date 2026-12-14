@@ -144,11 +144,22 @@ test('weeklyHours: weeks back, this week split into done and booked, and booked 
   const recs = [shift('a', '2026-11-24', 4), shift('b', '2026-12-07', 3), shift('c', '2026-12-10', 5), shift('d', '2026-12-15', 6)];
   const w = weeklyHours(doc(recs), '2026-12-09', 2, 1);
   assert.deepEqual(w, [
-    { start: '2026-11-23', done: 4, booked: 0, now: false },
-    { start: '2026-11-30', done: 0, booked: 0, now: false },
-    { start: '2026-12-07', done: 3, booked: 5, now: true },
-    { start: '2026-12-14', done: 0, booked: 6, now: false },
+    { start: '2026-11-23', done: 4, booked: 0, now: false, periodFrom: null },
+    { start: '2026-11-30', done: 0, booked: 0, now: false, periodFrom: null },
+    { start: '2026-12-07', done: 3, booked: 5, now: true, periodFrom: null },
+    { start: '2026-12-14', done: 0, booked: 6, now: false, periodFrom: null },
   ]);
+});
+
+test('weeklyHours: a pay period\'s start marks the break between weeks nearest it', () => {
+  // Cut-off the 23rd: periods start Tue 24 Nov (before its own week) and Thu 24 Dec (before its own
+  // week too). A set end of Thu 31 Dec moves January's start to Fri 1 Jan: after its week.
+  const marks = (d) => weeklyHours(d, '2026-12-09', 6, 4).filter((w) => w.periodFrom).map((w) => [w.start, w.periodFrom]);
+  assert.deepEqual(marks(doc([])), [['2026-11-23', '2026-11-24'], ['2026-12-21', '2026-12-24']]);
+  const setEnd = { id: 'pay-period:2026-12', status: 'active', period: '2026-12', to: '2026-12-31' };
+  assert.deepEqual(marks(doc([setEnd])), [['2026-11-23', '2026-11-24'], ['2027-01-04', '2027-01-01']]);
+  // The chart's own left edge is never marked: 24 Oct falls nearest the first week's start.
+  assert.equal(weeklyHours(doc([]), '2026-12-09', 6, 4)[0].start, '2026-10-26');
 });
 
 test('spendingMonths: regular spending a month, back to where the statements start', () => {

@@ -1,10 +1,10 @@
 {
-  "id": "8b7865994bfc71ab7c2318491e6e10aefb968e0a4a6b6595416d61753c9e805b",
+  "id": "9cd687991f748f2089a1920235dcd73ad0aec6a564e36d6a8d4821df0193d23f",
   "files": {
     "./": "33d4c77958a7f4c61c09103c0ca77746e390ad2d7c99e7ff2e77a8341ed96b92",
     "index.html": "33d4c77958a7f4c61c09103c0ca77746e390ad2d7c99e7ff2e77a8341ed96b92",
     "styles.css": "ba4aa20525a771082645a0d777c1107cb0301e9829a5c778b81a04a537b6a424",
-    "styles/daylight.css": "8a71bae6d6697b9270d86912782bc4edb0d299db27d0d6d0ab76ecb4da8195e9",
+    "styles/daylight.css": "3e824d5b800290c35edb7d8975fb9d45c792d01b734a6fdb47ea571ee90508c1",
     "styles/tools.css": "883d082f90944d75eb967b80ed057d57c9d323fa67d6084c435f2abfeb376234",
     "fonts/BricolageGrotesque.woff2": "a97804dc9fbe5fc972a08018c5eda4dab7ef2346f64c57e61419d05e6de4ea1c",
     "fonts/Figtree.woff2": "4ba7d3d096695818fe0686be4f1e82c6b05134e18a22260336130335027462dd",
@@ -98,8 +98,8 @@
     "js/ui/money.js": "faf9a1c8fcac8259bdc4b8cc719c80d9a1888868cfd10bf7b3fc941ffe1dfd3a",
     "js/forecast.js": "78fe168d744a080de5238c88df06d7501d07d822d84c46f4c10f51add7917c13",
     "js/ui/forecast.js": "4fe8cd96eeb3e64e67675aebe97456938ac4abdd04d073460a374c6e485b169e",
-    "js/home-money.js": "3857cb4b7eeb08bb9e3b2ce3072c9dfd4d8ca09b48135101313fa9deb5386368",
-    "js/ui/home-money.js": "75ac29025afbe5ee82acbf6aa9f6d4f0a13ade4d968b2daf98c187ba7893c40a",
+    "js/home-money.js": "8a06fb7ed811ef2002921d83b8fa352837a7328298450cd656aceddee9666a5a",
+    "js/ui/home-money.js": "cc0b65c66e2ae32522185cfa6bfa77613ae56b11650da59232cc48a73ddf5718",
     "js/ui/today-tile.js": "7d405e2892beb8a99b8d9544c7cc39cb83c2c26925f565b1079de00ec5519cb4",
     "js/ui/london.js": "78f8309eaf7e69bfceb13389f660a834f039e59d4b1be5b8dd16c528479f9e39",
     "js/ui/svg.js": "9c672f1bc3e7ddb89d25dc33c22a8cd564d71126e0b3ea60d01d533931b377c1",
