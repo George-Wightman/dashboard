@@ -10,7 +10,7 @@
 
 import { addDays, daysInMonth, dayOfMonth } from './dates.js';
 import { ONE_OFF_CATS, inOut, wherePlaces, isCovered, startDay } from './money.js';
-import { hoursSummary, grossFor, nextMonth, payPeriods } from './hours.js';
+import { hoursSummary, grossFor, nextMonth, payPeriods, shifts } from './hours.js';
 import { euDays } from './eu.js';
 
 export const FORECAST_ID = 'money:forecast';
@@ -176,9 +176,25 @@ export const monthlyAway = (s) => Object.values(s.away ?? s.spend).reduce((t, v)
 const payFor = (hours, pay, ratio) => Math.round((grossFor(hours, pay) ?? 0) * ratio * 100);
 const daysIn = (w) => (Date.parse(w.to) - Date.parse(w.from)) / 86400000 + 1;
 
+// The shifts he has booked ahead (counted ones, from today): their last day, and their hours by the pay
+// period they fall in. Up to that day the forecast knows his work; after it, the slider fills in.
+export function bookedAhead(doc, today) {
+  const periods = payPeriods(doc);
+  const byPeriod = {};
+  let through = null;
+  for (const s of shifts(doc)) {
+    if (!s.counted || s.day < today) continue;
+    if (through == null || s.day > through) through = s.day;
+    const p = periods.periodOf(s.day);
+    byPeriod[p] = (byPeriod[p] ?? 0) + s.minutes / 60;
+  }
+  return { through, byPeriod };
+}
+
 // Month by month from the latest balance to the month before the start date. The month of the
 // balance counts only its days after it. The next pay is what Hours has booked or done; every later
-// pay is `hours` a week over the days its pay period runs. Returns { rows: [{ month, pay, spend, oneOff, pot }], end, lowest, start }.
+// pay is the shifts already booked in its period, plus `hours` a week over its days after the last
+// booked shift. Returns { rows: [{ month, pay, spend, oneOff, pot }], end, lowest, start }.
 export function runForecast({ money, doc, today, settings, hours = settings.hours }) {
   const start = startDay(doc);
   const bal = [...(money?.balances ?? [])].sort((a, b) => a.day.localeCompare(b.day)).at(-1);
@@ -193,6 +209,12 @@ export function runForecast({ money, doc, today, settings, hours = settings.hour
   const flightsEach = months.length ? (settings.flights.count * settings.flights.price) / months.length : 0;
   const home = monthlySpend(settings), away = monthlyAway(settings);
   const eu = euDays(doc);
+  const ahead = bookedAhead(doc, today);
+  // Days of a pay period the slider covers: those after the last booked shift.
+  const freeDays = (w) => {
+    const from = ahead.through && ahead.through >= w.from ? addDays(ahead.through, 1) : w.from;
+    return from > w.to ? 0 : daysIn({ from, to: w.to });
+  };
   let pot = bal.total;
   const rows = [];
   for (const m of months) {
@@ -204,7 +226,7 @@ export function runForecast({ money, doc, today, settings, hours = settings.hour
     }
     let pay = 0;
     if (m === h.expected.period) pay = Math.round((h.expected.net ?? 0) * 100);
-    else if (m > h.expected.period) pay = payFor((hours / 7) * daysIn(periods.windowOf(m)), h.pay, ratio);
+    else if (m > h.expected.period) pay = payFor((ahead.byPeriod[m] ?? 0) + (hours / 7) * freeDays(periods.windowOf(m)), h.pay, ratio);
     const spend = Math.round((home * homeDays + away * awayDays) / dim + flightsEach);
     const oneOff = settings.oneOffs.filter((o) => o.on && o.month === m).reduce((t, o) => t + o.amount, 0);
     pot += pay - spend + oneOff;

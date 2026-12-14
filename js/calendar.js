@@ -14,7 +14,7 @@ export const CALENDAR_DEFAULTS = {
   defaultCalendar: 'main',
   habitEvents: [{ habit: 'Hebrew', calendar: 'main', title: 'Learn Hebrew' }, { habit: 'Gym', calendar: 'Gym', title: 'Gym' }],
   priorityAreas: [],
-  workCalendar: 'Work', // planner/work.js: its events, once over, are Work shifts for the map
+  workCalendar: 'Work', // his shifts, for Hours and the map (George's is the planner's own copy of RotaCloud, planner/rota.js)
   uncountedAreas: [], // areas booked as reminders but never a miss, like ["Food"]: worth it if done
   areaColors: {},
   dayHours: {},

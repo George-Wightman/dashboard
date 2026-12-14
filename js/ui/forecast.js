@@ -2,7 +2,7 @@
 // up front (the pot at the end, its lowest point, the hours a week to break even and to keep a month's
 // money), a chart of the pot month by month with a band from 6 to 12 hours a week (Salzburg's months
 // shaded); the next unpaid period's pay, done or booked, is in it (the chart's tooltips say the rest).
-// Folded under that: presets that swap his spending (not his hours, flights or one-offs), and the sliders: hours a week after this pay period,
+// Folded under that: presets that swap his spending (not his hours, flights or one-offs), and the sliders: hours a week after the shifts already booked,
 // spending by category at home and in Salzburg, flights, one-offs.
 // Dragging repaints the answer and the chart only; letting go saves his settings (one synced record).
 
@@ -11,7 +11,7 @@ import { svg, tip } from './svg.js';
 import { gbp, categoryLabel } from '../money.js';
 import { hoursSummary } from '../hours.js';
 import { shortDate, addDays, daysInMonth } from '../dates.js';
-import { FORECAST_ID, SAFE_PENCE, BAND, WEEKS_A_MONTH, forecastSettings, forecastPresets, matchingPreset, withPreset, statementAverage, statementSplit, runForecast, hoursFor, monthlySpend, monthlyAway } from '../forecast.js';
+import { FORECAST_ID, SAFE_PENCE, BAND, WEEKS_A_MONTH, bookedAhead, forecastSettings, forecastPresets, matchingPreset, withPreset, statementAverage, statementSplit, runForecast, hoursFor, monthlySpend, monthlyAway } from '../forecast.js';
 
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 const monthName = (m, year = false) => `${MONTHS[Number(m.slice(5, 7)) - 1]}${year ? ` ${m.slice(0, 4)}` : ''}`;
@@ -72,7 +72,9 @@ export function forecastParts(ctx, money, doc, today) {
   const split = statementSplit(money, doc);
   const presets = forecastPresets(money, doc);
   const hs = hoursSummary(doc, today);
-  const from = addDays(hs.expected.to, 1);
+  // The slider counts from the day after the last shift booked, or after this pay period if later.
+  const through = bookedAhead(doc, today).through;
+  const from = [addDays(hs.expected.to, 1), through ? addDays(through, 1) : ''].sort().at(-1);
   const pay = (hours) => Math.round((hours * WEEKS_A_MONTH * (hs.pay.rate ?? 0) * (1 + hs.pay.holidayPct / 100)) * (hs.ratio ?? 1) * 100);
   const run = (hours) => runForecast({ money, doc, today, settings: s, hours });
   const first = run(s.hours);

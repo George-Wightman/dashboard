@@ -1,4 +1,4 @@
-// Shifts booked ahead, for Hours (js/hours.js): the Work calendar's events that haven't ended yet, as
+// Shifts booked ahead, for Hours (js/hours.js): the shifts calendar's events that haven't ended yet, as
 // one `hours:upcoming` record. Separate from planner/work.js, whose `work:` records are the map's
 // hammers and only take shifts once they're over. Written only when the list changes. Pure apart from
 // the store.

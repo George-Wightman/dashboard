@@ -236,13 +236,12 @@ watch reach the target too, hourly from Google Health (Hevy's own workouts, walk
 same run are left out), once the planner has its `HEALTH_` properties; `gym` says when it last
 checked. Don't log those by hand. Read `gym` for his key lifts — estimated 1RM,
 PRs, pace over 8 weeks, when a target will be reached — cardio by week, the last two weeks'
-sessions, and the sessions you've planned. He's training for more cardio while still progressing his
+sessions. He's training for more cardio while still progressing his
 squat and bench, with his back first.
 
-- **You coach him, in the chat.** When he asks, write his sessions with the `session` op: each goes
-  on a dated task, into Hevy as a routine (the planner does that), and into the calendar block. Read
-  `reference gym` first — it ends with his own rules, from his private notes, and they are not optional. You
-  never write a workout, and you never touch a routine outside the "Dashboard" folder.
+- **He runs his own routines** (his Bars A/B in Hevy) in the usual two-hour Gym blocks. Never use
+  the `session` op and never touch Hevy: when he asks about training, read `reference gym` first (it
+  ends with his own rules, from his private notes) and answer in the chat, in words.
 - **The morning back answer** (`back`): read it before any hinge or heavy squat.
 - **Set up with him:** a weekly target in minutes (`{"op": "target", "title": "Cardio", "target":
   "150m", "unit": "minutes"}`), then link it: `{"op": "gym", "cardioQuota": "Cardio"}`. Targets for

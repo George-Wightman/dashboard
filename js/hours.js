@@ -1,5 +1,5 @@
 // Hours (docs/superpowers/specs/2026-11-05-hours-money-london-design.md): his paid shifts, read from
-// the Work calendar. Shifts that have ended are the planner's `work:<event id>` records (planner/work.js,
+// the planner's shifts calendar (`workCalendar`: since 14 Dec 2026 its own copy of RotaCloud, planner/rota.js). Shifts that have ended are the planner's `work:<event id>` records (planner/work.js,
 // the Civ map's hammers, never changed here) and, from before those began, `hours:<event id>` records
 // Claude imported once. Shifts booked ahead are the planner's `hours:upcoming` list. A shift counts
 // unless its title clearly says it's something else; `hours-count:<event id>` overrides that. Pay is an
@@ -10,6 +10,9 @@
 import { addDays, dayOfMonth, daysInMonth, weekday, weekStart } from './dates.js';
 
 export const UPCOMING_ID = 'hours:upcoming';
+// RotaCloud's own minutes by day, every shift in its feed back to March 2026 (planner/rota.js), so a
+// payslip can be checked against the rota as well as the calendar.
+export const ROTA_DAYS_ID = 'rota:days';
 export const PAY_ID = 'money:pay';
 export const countId = (eventId) => `hours-count:${eventId}`;
 export const payslipId = (period) => `payslip:${period}`;
@@ -185,10 +188,13 @@ export function hoursSummary(doc, today) {
   const full = weeks.slice(-9, -1);
   const weeklyAverage = round2(full.reduce((t, w) => t + w.hours, 0) / full.length);
 
+  const rota = cal(doc)[ROTA_DAYS_ID];
+  const rotaDays = rota?.status === 'active' && rota.days && typeof rota.days === 'object' ? rota.days : null;
   const withCalendar = slips.map((s, i) => {
     const w = windows[i];
     const calendarHours = hoursIn(counted, (x) => x.day >= w.from && x.day <= w.to);
-    return { ...s, from: w.from, to: w.to, calendarHours, diff: round2(s.hours - calendarHours) };
+    const rotaHours = rotaDays ? round2(Object.entries(rotaDays).filter(([d]) => d >= w.from && d <= w.to).reduce((t, [, min]) => t + (Number(min) || 0), 0) / 60) : null;
+    return { ...s, from: w.from, to: w.to, calendarHours, diff: round2(s.hours - calendarHours), rotaHours, rotaDiff: rotaHours == null ? null : round2(s.hours - rotaHours) };
   });
   const notCounted = all.filter((s) => !s.counted).sort((a, b) => b.day.localeCompare(a.day)).slice(0, 20);
   const upcoming = counted.filter((s) => s.day > today || s.source === 'upcoming').slice(0, 30);

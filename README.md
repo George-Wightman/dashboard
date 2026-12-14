@@ -75,11 +75,11 @@ address.
   shows as it was booked, and a tick, a check-in or a meal logged there counts for that day, so its
   score, its sun and its map points follow. › or **Back to today** comes forward again; the page always
   opens on today.
-- **Tiles: how your aims are going.** Needs you (only when a calendar conflict or a task without a slot
-  needs a decision, in plain words), Body (cardio this week as one big number, your lifts and today's
-  session), Hebrew, Goals, Your weeks (a gold sun per day, fuller for a better day), Countdown and This
-  week. ⤢ opens a tile big. **Arrange** drags tiles (↑ ↓ on touch and narrow windows), hides them and
-  brings them back; the order is kept on this device and starts from your classic arrangement.
+- **Tiles: money first (since 9 Dec 2026).** Pay, Forecast to London and Spending lead, then EU days,
+  London and Today (see Money below). Everything else (Needs you, Body, Hebrew, Goals, Your weeks,
+  Countdown, This week) is parked as a chip at the bottom until you bring it back. ⤢ opens a tile big.
+  **Arrange** drags tiles (↑ ↓ on touch and narrow windows), hides them and brings them back; the order
+  is kept on this device.
 
 Where each classic widget went: Upcoming became Needs you plus the "Tomorrow" line; Note for Claude
 became Tell Claude under the day; Gym, Muscles and Cardio trend became Body (Muscles and Cardio trend in
@@ -114,25 +114,14 @@ tier they may use it to improve their products. Your watch data is never sent to
 **Trying it locally:** `?fakegemini=meal` answers every meal with a canned estimate; `meal-slow`,
 `meal-nonsense`, `offline` and `quota` try the other paths.
 
-## Coach
+## Training
 
-Claude coaches your training in a chat; the dashboard shows the plan and keeps a few fixed rules
-(`docs/superpowers/plans/2026-10-18-coach.md`).
-
-- **Ask Claude to plan your training.** It reads Hevy, your back mornings, your meals and your
-  calendar, follows your own training rules (kept in the private sync repo as `notes/gym.md`, never
-  in this public one), and writes each session onto a dated *Gym* task.
-- **Each session goes into Hevy as a routine** in a folder called *Dashboard*, with the sets and
-  weights filled in, within 10 minutes. Start it in Hevy and save: that ticks the session. Training
-  a session early? Move its task to that day first, or tick it yourself. The
-  calendar block lists the exercises, so they're on your phone and watch too.
-- **The morning question.** Until 11:00 the day starts with "How's your back this morning?" (fine,
-  stiff, sore or bad). One tap. A sore or bad morning puts a warning on a session with deadlifts or a
-  heavy squat. Two sore mornings in a row leave Claude a note for the next plan.
-- **Ready for more weight.** When you do every set of a lift at the weight, at the top of the reps,
-  Claude sees it and adds weight next time.
-- **Body** shows the next session and the week's back mornings; opened big, the coming sessions, 90
-  mornings and what's ready for more weight.
+You run your own routines in Hevy, in the usual two-hour Gym blocks on your calendar. The dashboard
+only reads them: a workout ticks Gym, moves the Gym block to when you trained, and its cardio minutes
+count towards the Cardio target; runs and rides from your watch or Strava count too (Google Health).
+**Body** shows your lifts and the week's cardio. Ask Claude how training is going and it reads the
+same numbers; it doesn't write sessions. (The Coach that wrote sessions into Hevy was retired in
+Nov 2026.)
 
 Not medical advice: your own professionals have the final say.
 
@@ -155,18 +144,14 @@ when it has nothing to show. Click **Arrange** in the header:
 - **Done** (or Escape) leaves Arrange mode. The arrangement is saved as you go, kept separately on
   each device (the laptop and the phone can have their own).
 
-## Closing the day
+## Start the day
 
-From 19:00 a card at the top of Today says how the day stands (*5 of 6 done · 1 not done · 2 of 3
-meals*). **Close it** opens one sheet: tick what happened, log a meal, leave Claude a line (typed or
-said), and close. What stays unticked is named as not done, and anything pushed after the lock is
-listed: closing never tidies a miss away. A closed day books nothing more, and what wasn't done gets a
-new slot. A past day you go back to with ‹ offers the same card until it's closed. The line for Claude
-is a *For Claude* note, so the catch-up shows it first.
-
-This replaced the question after every task on 11 Nov 2026: of 73 asked in the five weeks before, 2
-were answered. The planner setting `checkins: true` (ask Claude) brings the old questions and their
-pings back.
+One push in the morning (08:00 by default, ⚙ → The day; between 07:00 and 09:30), and one more at
+10:00 if it's still untouched, opens one card: how your back is, yesterday's ticks, and yesterday's
+food as taps (your usual meals, the fridge pots, or "something else" for Gemini to estimate), and a
+line for Claude. Done closes yesterday: what stays unticked is named as not done, never tidied away.
+In the evening there's only a quiet *Close today* link. This replaced the evening close card and the
+back push on 25 Nov 2026: one moment a day you actually do beats three you ignore.
 
 **Hebrew first.** Under the greeting, today's Hebrew minutes against the day's share (the Hebrew
 habit's length, else a seventh of the week's target). Tap it for the Hebrew tile, big.
@@ -410,6 +395,17 @@ Your dashboard, booked into your Google Calendar. A small script in your own Goo
 - **On the list,** today's tasks show their time and follow the day's order. ⚙ → *Calendar planner*
   says when it last ran; the header warns if it stops.
 
+**Shifts from RotaCloud.** Google re-reads a calendar subscribed "From URL" only every few hours, so
+the planner reads your rota's feed itself on every run and keeps its own copy as a calendar. A shift
+booked or moved in RotaCloud reaches your calendar, Hours and the forecast within ten minutes. Change
+shifts in RotaCloud, not in that calendar: the next run puts the calendar back. The feed's address
+is kept in the script's properties (`ROTA_FEED_URL`), never in the repo, and is found by itself from
+a RotaCloud calendar you subscribe to once.
+
+**Connections.** ⚙ → *Connections* lists where everything comes from (the planner, RotaCloud, Hevy,
+Google Health, Duolingo, the Hebrew app, GitHub sync, bank statements): what each brings, when it
+last worked, and what's wrong if it isn't. Claude's `planner` read has the same line.
+
 **One shared plan:** Today and Upcoming use confirmed Calendar bookings. Upcoming shows
 future tasks, external commitments, booking freshness, overflow dates and unscheduled work. Conflicting
 Calendar/Dashboard edits wait for your choice. Event links open a task completion view.
@@ -447,9 +443,8 @@ which opens a chat that starts with the catch-up. Opened big: the week day by da
 A push before a miss, not after it, on every device with notifications on (the same ones check-ins
 use). Fixed rules, at most four a day, none between 22:30 and 07:00, each once:
 
-- **07:30:** "How's your back?", until you answer the morning question.
-- **20:00:** Hebrew short of the day's share of the week's target (an hour a day for 7 h).
-- **Half an hour before a coach's session:** its time, and that the routine's in Hevy.
+- **Start the day:** at the time you set, and again at 10:00 if the card is untouched.
+- **Hebrew:** the Hebrew app's own reminders, when you're free and short of the day's practice.
 
 Tapping one opens the thing to do. Tell Claude to turn them off (`nudges: false`).
 
@@ -463,10 +458,9 @@ phone's clock. The sky follows your device too (anywhere on Central European tim
 
 ## Hevy
 
-The same script reads your Hevy workouts (Hevy Pro's API) every 10 minutes. The only thing it ever
-writes to Hevy is the coach's sessions, as routines in your *Dashboard* folder (see Coach). It never
-writes a workout and never touches your own routines. Hevy can't delete routines through its API, so
-the few in *Dashboard* are reused for each new session.
+The same script reads your Hevy workouts (Hevy Pro's API) every 10 minutes. It never writes a
+workout and never touches your routines. (The retired Coach could put a dated session into a
+*Dashboard* folder as a routine; nothing writes those any more.)
 
 - **A workout ticks Gym**, and the Gym block in your calendar moves to when you actually trained.
   A Gym session, Hebrew practice or any other habit's block that passes without being logged moves
@@ -508,6 +502,22 @@ date on the copy this device is running (`js/version.js`). The GitHub key is nev
 the commit list comes from the public `dashboard` repo.
 Open pages keep using their original complete release until navigation. Cache cleanup is limited
 to dashboard caches, so other apps on the same origin keep their offline files.
+
+## Money
+
+Pay, Forecast to London and Spending lead the home screen.
+
+- **Pay:** your hours from your shifts (RotaCloud), this pay period, the next pay and roughly what it
+  comes to, and each payslip against both the calendar's hours and RotaCloud's own for the same days:
+  a gap means a missing shift or a pay mistake. The dates a period covers can be changed by hand.
+- **Forecast to London:** the pot month by month to the start date. Shifts you've already booked count
+  as they are; the hours-a-week slider fills in only the days after the last one. Spending, flights
+  and one-offs are sliders too, with presets.
+- **Spending:** from the statement PDFs you add in Money (read on the device, never uploaded as they
+  are), sorted by the rules learned so far; new or big lines are asked about.
+- **EU days** (90 in any 180) and **London** (areas, journeys and rents) sit beside them.
+
+The ledger lives in the private sync repo (`money.json`), never in this one.
 
 ## Morning steps (one-off setup, about 10 minutes)
 

@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { statementSpend, statementSplit, agreedSettings, forecastSettings, forecastPresets, matchingPreset, withPreset, runForecast, hoursFor, monthlySpend, FORECAST_ID, WEEKS_A_MONTH } from '../js/forecast.js';
 import { emptyMoney, START_ID, validMoney, mergeMoney } from '../js/money.js';
-import { PAY_ID } from '../js/hours.js';
+import { PAY_ID, UPCOMING_ID } from '../js/hours.js';
 import { emptyDoc } from '../js/doc.js';
 import { addDays } from '../js/dates.js';
 
@@ -156,4 +156,18 @@ test('his own one-offs: run in the forecast, and stay when Claude agrees a new f
   assert.equal(without.end - with_.end, 50000);
   const again = mergeMoney(m, { forecast: { hours: 10, oneOffs: [] } });
   assert.deepEqual(forecastSettings(again, d).oneOffs.map((o) => o.id), ['mine-1']);
+});
+
+test('runForecast: shifts already booked count as they are, and the hours a week fill only the days after them', () => {
+  const m = ledger();
+  const d = doc();
+  // Booked into December's pay period (24 Nov – 23 Dec): two 5-hour shifts, the last on 2 Dec.
+  const shift = (day) => ({ eventId: `e-${day}`, day, start: `${day}T09:00:00.000Z`, end: `${day}T14:00:00.000Z`, minutes: 300, title: 'Shift' });
+  d.calendar[UPCOMING_ID] = { id: UPCOMING_ID, status: 'active', list: [shift('2026-11-30'), shift('2026-12-02')] };
+  const settings = { hours: 7, spend: { groceries: 30000 }, flights: { count: 0, price: 0 }, oneOffs: [] };
+  const f = runForecast({ money: m, doc: d, today: '2026-11-05', settings });
+  // 10 booked hours, then 7 h a week (an hour a day) over 3–23 Dec: 21 days.
+  assert.equal(f.rows.find((r) => r.month === '2026-12').pay, Math.round((10 + 21) * 10 * 100));
+  // January has nothing booked: the slider for the whole period.
+  assert.equal(f.rows.find((r) => r.month === '2027-01').pay, Math.round(31 * 10 * 100));
 });

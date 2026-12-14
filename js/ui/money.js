@@ -284,16 +284,18 @@ function hoursBlock(ctx, doc, today) {
     open ? periodDetail(ctx, s, today) : null,
     // The same chart as the Pay tile's, wider: weeks worked, this one, and the weeks booked ahead.
     payPageChart(ctx, doc, today),
-    s.slips.length ? fold('Payslips against your calendar',
-      h('table', { class: 'mo-table mo-slips' }, h('thead', {}, h('tr', {}, h('th', {}, 'Paid'), h('th', { class: 'n' }, 'Hours'), h('th', { class: 'n' }, 'Calendar'), h('th', { class: 'n' }, 'Net'))),
+    s.slips.length ? fold('Payslips against your calendar and RotaCloud',
+      h('table', { class: 'mo-table mo-slips' }, h('thead', {}, h('tr', {}, h('th', {}, 'Paid'), h('th', { class: 'n' }, 'Hours'), h('th', { class: 'n' }, 'Calendar'), h('th', { class: 'n' }, 'RotaCloud'), h('th', { class: 'n' }, 'Net'))),
         h('tbody', {}, [...s.slips].reverse().map((p) => h('tr', {},
           h('td', {}, monthName(p.period, true), h('small', {}, `${shortDate(p.from)} – ${shortDate(p.to)}`)),
           h('td', { class: 'n' }, String(p.hours)),
           h('td', { class: `n${Math.abs(p.diff) >= 1 ? ' mo-diff' : ''}` }, String(p.calendarHours), p.diff ? h('small', {}, `${p.diff > 0 ? '+' : ''}${p.diff} h paid`) : h('small', {}, 'matches')),
+          p.rotaHours == null ? h('td', { class: 'n muted' }, '—')
+            : h('td', { class: `n${Math.abs(p.rotaDiff) >= 1 ? ' mo-diff' : ''}` }, String(p.rotaHours), p.rotaDiff ? h('small', {}, `${p.rotaDiff > 0 ? '+' : ''}${p.rotaDiff} h paid`) : h('small', {}, 'matches')),
           h('td', { class: 'n' }, pounds2(p.net), h('button', { type: 'button', class: 'mo-link mo-slip-x', title: `Remove the ${monthName(p.period)} payslip`, 'aria-label': `Remove the ${monthName(p.period)} payslip`,
             onclick: () => ctx.store.putCalendar(payslipId(p.period), { status: 'archived' }, 'me') }, '✕'))))))) : null,
     payslipForm(ctx, s),
-    fold('How shifts are counted', h('p', { class: 'muted mo-note' }, 'Every event in your Work calendar is a shift unless its title says otherwise.')));
+    fold('How shifts are counted', h('p', { class: 'muted mo-note' }, 'Your shifts come from RotaCloud, within ten minutes of a change there. Each one counts unless its title says otherwise.')));
 }
 
 // A payslip he types in: the month it pays, hours paid, and pay before and after tax (two numbers off

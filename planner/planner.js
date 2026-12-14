@@ -1,5 +1,5 @@
 // Dashboard calendar planner — built by `npm run build-planner` from planner/ and js/. Don't edit by hand.
-var PLANNER_BUILD = '62f7848e';
+var PLANNER_BUILD = '284c6111';
 
 // ---- planner/shims.js
 const __planner_shims = (() => {
@@ -1355,7 +1355,7 @@ const CALENDAR_DEFAULTS = {
   defaultCalendar: 'main',
   habitEvents: [{ habit: 'Hebrew', calendar: 'main', title: 'Learn Hebrew' }, { habit: 'Gym', calendar: 'Gym', title: 'Gym' }],
   priorityAreas: [],
-  workCalendar: 'Work', // planner/work.js: its events, once over, are Work shifts for the map
+  workCalendar: 'Work', // his shifts, for Hours and the map (George's is the planner's own copy of RotaCloud, planner/rota.js)
   uncountedAreas: [], // areas booked as reminders but never a miss, like ["Food"]: worth it if done
   areaColors: {},
   dayHours: {},
@@ -7302,7 +7302,7 @@ return { recordShifts };
 // ---- js/hours.js
 const __js_hours = (() => {
 // Hours (docs/superpowers/specs/2026-11-05-hours-money-london-design.md): his paid shifts, read from
-// the Work calendar. Shifts that have ended are the planner's `work:<event id>` records (planner/work.js,
+// the planner's shifts calendar (`workCalendar`: since 14 Dec 2026 its own copy of RotaCloud, planner/rota.js). Shifts that have ended are the planner's `work:<event id>` records (planner/work.js,
 // the Civ map's hammers, never changed here) and, from before those began, `hours:<event id>` records
 // Claude imported once. Shifts booked ahead are the planner's `hours:upcoming` list. A shift counts
 // unless its title clearly says it's something else; `hours-count:<event id>` overrides that. Pay is an
@@ -7313,6 +7313,9 @@ const __js_hours = (() => {
 const { addDays, dayOfMonth, daysInMonth, weekday, weekStart } = __js_dates;
 
 const UPCOMING_ID = 'hours:upcoming';
+// RotaCloud's own minutes by day, every shift in its feed back to March 2026 (planner/rota.js), so a
+// payslip can be checked against the rota as well as the calendar.
+const ROTA_DAYS_ID = 'rota:days';
 const PAY_ID = 'money:pay';
 const countId = (eventId) => `hours-count:${eventId}`;
 const payslipId = (period) => `payslip:${period}`;
@@ -7488,10 +7491,13 @@ function hoursSummary(doc, today) {
   const full = weeks.slice(-9, -1);
   const weeklyAverage = round2(full.reduce((t, w) => t + w.hours, 0) / full.length);
 
+  const rota = cal(doc)[ROTA_DAYS_ID];
+  const rotaDays = rota?.status === 'active' && rota.days && typeof rota.days === 'object' ? rota.days : null;
   const withCalendar = slips.map((s, i) => {
     const w = windows[i];
     const calendarHours = hoursIn(counted, (x) => x.day >= w.from && x.day <= w.to);
-    return { ...s, from: w.from, to: w.to, calendarHours, diff: round2(s.hours - calendarHours) };
+    const rotaHours = rotaDays ? round2(Object.entries(rotaDays).filter(([d]) => d >= w.from && d <= w.to).reduce((t, [, min]) => t + (Number(min) || 0), 0) / 60) : null;
+    return { ...s, from: w.from, to: w.to, calendarHours, diff: round2(s.hours - calendarHours), rotaHours, rotaDiff: rotaHours == null ? null : round2(s.hours - rotaHours) };
   });
   const notCounted = all.filter((s) => !s.counted).sort((a, b) => b.day.localeCompare(a.day)).slice(0, 20);
   const upcoming = counted.filter((s) => s.day > today || s.source === 'upcoming').slice(0, 30);
@@ -7560,12 +7566,12 @@ function ordinal(n) {
   if (t >= 11 && t <= 13) return `${n}th`;
   return `${n}${({ 1: 'st', 2: 'nd', 3: 'rd' })[n % 10] ?? 'th'}`;
 }
-return { UPCOMING_ID, PAY_ID, countId, payslipId, periodEndId, DEFAULT_PAY, isShiftTitle, paySettings, nextMonth, prevMonth, payPeriodOf, paydayOf, shifts, payslips, netRatio, grossFor, periodWindow, payPeriods, hoursSummary, averageHours, quietHours, payForecast, ordinal };
+return { UPCOMING_ID, ROTA_DAYS_ID, PAY_ID, countId, payslipId, periodEndId, DEFAULT_PAY, isShiftTitle, paySettings, nextMonth, prevMonth, payPeriodOf, paydayOf, shifts, payslips, netRatio, grossFor, periodWindow, payPeriods, hoursSummary, averageHours, quietHours, payForecast, ordinal };
 })();
 
 // ---- planner/hours.js
 const __planner_hours = (() => {
-// Shifts booked ahead, for Hours (js/hours.js): the Work calendar's events that haven't ended yet, as
+// Shifts booked ahead, for Hours (js/hours.js): the shifts calendar's events that haven't ended yet, as
 // one `hours:upcoming` record. Separate from planner/work.js, whose `work:` records are the map's
 // hammers and only take shifts once they're over. Written only when the list changes. Pure apart from
 // the store.
@@ -7614,6 +7620,8 @@ const __planner_rota = (() => {
 // and removed from his calendar list once, so the shifts don't show twice.
 //
 // Pure apart from the services handed in. Never throws: problems come back as `error`.
+
+const { logicalDay } = __js_dates;
 
 const FEED = /^(?:https?|webcal):\/\/feeds\.rotacloud\.com\/\S+$/i;
 // Calendar writes per run: the first fill (about 190 shifts) takes two runs, not a burst Google refuses.
@@ -7763,17 +7771,32 @@ function rotaActions(feed, events, { limit = WRITES_PER_RUN, now = Date.now() } 
   return { actions: actions.slice(0, limit), left: Math.max(0, actions.length - limit) };
 }
 
+// Minutes of shifts by day (his day, which starts at `dayStartHour`), for the payslip check.
+function rotaDays(feed, dayStartHour = 4) {
+  const out = {};
+  for (const s of feed) {
+    if (!s.start.dateTime || !s.end.dateTime) continue;
+    const min = Math.round((Date.parse(s.end.dateTime) - Date.parse(s.start.dateTime)) / 60000);
+    if (!(min > 0)) continue;
+    const day = logicalDay(new Date(s.start.dateTime), dayStartHour);
+    out[day] = (out[day] ?? 0) + min;
+  }
+  return Object.fromEntries(Object.entries(out).sort(([a], [b]) => a.localeCompare(b)));
+}
+
 // ---- A run -------------------------------------------------------------------------------------------
 
 // cals: Google's calendar list entries ({ id, summary, summaryOverride, backgroundColor, foregroundColor }).
 // request(url) → { status, text }. props: { get, put, drop }. hash(text) → a short digest.
-// Returns { hide: Set of calendar ids the planner should not read, wrote, created, error }.
-function syncRota({ Calendar, cals, request, props, hash, now = () => new Date(), log = () => {} }) {
-  const out = { hide: new Set(), wrote: 0, created: false, error: null };
+// needFeed: parse the feed even when it hasn't changed. Returns { hide: Set of calendar ids the planner
+// should not read, wrote, created, feed (the shifts, when it was read), error }.
+function syncRota({ Calendar, cals, request, props, hash, now = () => new Date(), log = () => {}, needFeed = false }) {
+  const out = { hide: new Set(), wrote: 0, created: false, feed: null, error: null, active: false };
   const subs = cals.filter((c) => FEED.test(String(c.summary ?? '').trim()));
   let url = props.get('ROTA_FEED_URL');
   if (!url && subs.length) { url = subs[0].summary.trim(); props.put('ROTA_FEED_URL', url); }
   if (!url) return out;
+  out.active = true;
   url = url.replace(/^webcal:/i, 'https:');
   let mirrorId = props.get('ROTA_CALENDAR_ID');
   if (mirrorId && !cals.some((c) => c.id === mirrorId)) {
@@ -7791,8 +7814,10 @@ function syncRota({ Calendar, cals, request, props, hash, now = () => new Date()
     if (res.status !== 200) throw new Error(`RotaCloud answered ${res.status}`);
     const key = hash(feedKey(res.text));
     const t = now().getTime();
-    if (mirrorId && ready() && props.get('ROTA_KEY') === key && t - Number(props.get('ROTA_CHECKED') ?? 0) < CHECK_MS) return hide();
+    const fresh = props.get('ROTA_KEY') !== key;
+    if (mirrorId && ready() && !fresh && !needFeed && t - Number(props.get('ROTA_CHECKED') ?? 0) < CHECK_MS) return hide();
     const feed = parseIcs(res.text);
+    if (fresh || needFeed) out.feed = feed;
     if (!mirrorId) {
       const sub = subs[0];
       const made = Calendar.Calendars.insert({ summary: (sub?.summaryOverride || 'RotaCloud shifts').trim(), timeZone: 'Europe/London' });
@@ -7845,7 +7870,7 @@ function syncRota({ Calendar, cals, request, props, hash, now = () => new Date()
   }
   return hide();
 }
-return { FEED, WRITES_PER_RUN, parseIcs, feedKey, eventBody, rotaActions, syncRota };
+return { FEED, WRITES_PER_RUN, parseIcs, feedKey, eventBody, rotaActions, rotaDays, syncRota };
 })();
 
 // ---- js/hebrewSync.js
@@ -11679,7 +11704,8 @@ const { syncRoutines } = __planner_routines;
 const { syncHealth } = __planner_health;
 const { recordShifts } = __planner_work;
 const { recordUpcoming } = __planner_hours;
-const { syncRota } = __planner_rota;
+const { ROTA_DAYS_ID } = __js_hours;
+const { syncRota, rotaDays } = __planner_rota;
 const { syncDuolingo } = __planner_duolingo;
 const { readProperty, writeProperty, deleteProperty, propertyParts } = __planner_properties;
 const { processWorkflows } = __js_workflow;
@@ -11806,15 +11832,24 @@ function createPlanner({
         Calendar, cals: entries, props: { get, put, drop }, now, log,
         request: (url) => { const res = UrlFetchApp.fetch(url, { muteHttpExceptions: true }); return { status: res.getResponseCode(), text: res.getContentText() }; },
         hash: (text) => sha256Hex(text).slice(0, 32),
+        needFeed: store.doc().calendar?.[ROTA_DAYS_ID]?.status !== 'active',
       });
+      // RotaCloud's minutes by day, for the payslip check (js/hours.js), when the feed changed.
+      if (r.feed) {
+        const days = rotaDays(r.feed, dayStartHour());
+        if (stableStringify(store.doc().calendar?.[ROTA_DAYS_ID]?.days ?? null) !== stableStringify(days)) store.putCalendar(ROTA_DAYS_ID, { days });
+      }
       hide = r.hide;
       if (r.wrote) put('LAST_WRITE', now().getTime());
       if (r.created) entries = calendarEntries();
       const lastError = r.error ? clean(r.error) : null;
       if (lastError) log(lastError);
+      // `checked` (the last good read, for ⚙ → Connections) at most hourly, like the planner's own status.
       const prev = store.doc().calendar?.['rota-status'];
-      if ((prev?.lastError ?? null) !== lastError || (r.wrote && prev?.day !== logicalDay(t, dayStartHour()))) {
-        store.putCalendar('rota-status', { lastError, day: logicalDay(t, dayStartHour()), lastChange: r.wrote ? t.toISOString() : prev?.lastChange ?? null });
+      const checked = lastError ? prev?.checked ?? null : t.toISOString();
+      const due = !prev?.checked || t.getTime() - Date.parse(prev.checked) > HEARTBEAT_MS;
+      if (r.active && ((prev?.lastError ?? null) !== lastError || r.wrote || (!lastError && due))) {
+        store.putCalendar('rota-status', { lastError, checked, lastChange: r.wrote ? t.toISOString() : prev?.lastChange ?? null });
       }
     } catch (err) {
       log(clean(`RotaCloud step failed: ${err?.message ?? err}`));
@@ -12183,7 +12218,7 @@ function createPlanner({
       watch.lap('inboundSave');
       // Work shifts for the map (planner/work.js): saved with the run's own push, not before it.
       recordShifts(store, events, { calendarId: find(config.workCalendar)?.id ?? null, today, now: t, dayStartHour: dayStartHour() });
-      // Shifts booked ahead for Hours (planner/hours.js): the Work calendar only, six weeks out.
+      // Shifts booked ahead for Hours (planner/hours.js): the shifts calendar only, six weeks out.
       try {
         const workId = find(config.workCalendar)?.id ?? null;
         if (workId) recordUpcoming(store, listEvents([workId], t.toISOString(), new Date(t.getTime() + 42 * 86400000).toISOString()), { calendarId: workId, now: t, dayStartHour: dayStartHour() });
@@ -12341,7 +12376,8 @@ function createPlanner({
       throw new Error(clean(err?.message ?? err));
     }
     const unwatched = [];
-    for (const c of resolveCalendars(calendars(), config).watched) {
+    // Its own copy of RotaCloud isn't watched: only the planner writes it (planner/rota.js).
+    for (const c of resolveCalendars(calendars(), config).watched.filter((x) => x.id !== get('ROTA_CALENDAR_ID'))) {
       try {
         ScriptApp.newTrigger('run').forUserCalendar(c.id).onEventUpdated().create();
       } catch {

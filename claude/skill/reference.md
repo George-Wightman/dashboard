@@ -23,7 +23,6 @@ Pick the row, not the whole file. The detail for each command is below.
 | Break a big job into stages | `goals` | `plan` |
 | See what needs you | `attention` | `edit`, `off`, `brief` |
 | Check his training | `gym` | `gym` settings, the Gym habit's `notes` |
-| Write his next sessions (into Hevy) | `gym`, `back` | `session` |
 | Check what he's eaten, and correct a big miss | `food`, `photo <meal id>` | `meal` |
 | See how a piece of work went, in his words | `checkins`, `catchup` | `edit` with `notes` on the next attempt |
 | Change how the calendar books | `planner` | `planner` |
@@ -100,10 +99,12 @@ covers yesterday and today. `catchup 3` reads the last three days and leaves the
 When George has a map, it ends with the map too (see `map`).
 
 ### `hours`
-His work hours and pay (Money's Hours section), from the Work calendar: the pay rules, hours in
+His work hours and pay (Money's Hours section), from his shifts in RotaCloud (the planner copies
+RotaCloud's feed into its own shifts calendar, the one `workCalendar` names, every run; never add or edit a shift there by
+hand, the next run puts it back): the pay rules, hours in
 this pay period, the next pay with the hours booked or done in it and roughly what it'll be, his
-average week, each payslip's paid hours against the calendar's hours in that period (a gap means a
-missing shift or a pay mistake), shifts booked ahead, and Work events not counted because their
+average week, each payslip's paid hours against the calendar's hours in that period, and RotaCloud's own
+hours for it (a gap means a missing shift or a pay mistake), shifts booked ahead, and Work events not counted because their
 title isn't a shift. He says the calendar is accurate: a shift on it happened.
 
 ### `money`
@@ -177,7 +178,7 @@ pays. `{"op": "hours", "payslip": {"period": "2026-03", "paid": "2026-03-27", "h
 gives you. Add `"from"` and `"to"` (the first and last day of work it paid) when the hours don't fit
 the cut-off rule: match its hours to the calendar to find them; never record his NI number, address or employee id. `{"op": "hours", "shifts": [{"eventId":
 "…", "start": "…", "end": "…", "title": "…"}]}` — imports shifts from before the planner started
-recording them (read them from the Work calendar with the calendar connector); ones the planner
+recording them (read them from the Work calendar, which holds his hand-made shifts from before RotaCloud, with the calendar connector); ones the planner
 already has are skipped. `{"op": "hours", "periodEnd": {"period": "2026-11", "to": "2026-11-19"}}` —
 the last day of work a month's pay covers when it isn't the cut-off (the next period starts the day
 after; `"to": null` goes back to the cut-off). He can also change both dates in Money's pay period
@@ -353,8 +354,8 @@ their start), `areaCalendars` (`{"Job search": "Application"}`), `defaultCalenda
 name: where tasks of an area with no calendar go, and, unless it's main, a calendar whose own events
 become tasks), `habitEvents` (`[{"habit": "Gym", "calendar": "Gym", "title": "Gym"}]` — a habit by id or the
 start of its title, and the events that are its sessions), `priorityAreas` (areas booked first and
-starred), `workCalendar` (the calendar whose events, once over, are Work shifts that
-earn map hammers; `"Work"`), `uncountedAreas` (areas booked as reminders that never count as a miss, like `["Food"]`:
+starred), `workCalendar` (the calendar whose events are his shifts, for Hours and
+the map's hammers; his is the planner's own copy of RotaCloud), `uncountedAreas` (areas booked as reminders that never count as a miss, like `["Food"]`:
 still worth their hammers when done), `areaColors` (`{"Assessment centre": "Grape"}` — Google's colour names: Lavender, Sage, Grape,
 Flamingo, Banana, Tangerine, Peacock, Graphite, Blueberry, Basil, Tomato; not one George's calendars
 take, nor two areas alike), `dayHours` (`{"2026-09-18": ["09:00", "13:00"]}`), `areaHours`
@@ -405,6 +406,7 @@ exercise's own unit (estimated 1RM kg for a lift, reps for "Pull Up", seconds fo
 `{"op": "gym", "habit": "Gym"}` — the habit a workout ticks (by id or the start of its title).
 
 ### `session`
+**Don't use it.** Since Nov 2026 he runs his own routines in Hevy; this is kept only for old records.
 A training session on a dated task (`reference gym` first). The planner puts it into Hevy as a routine
 in his "Dashboard" folder (within 10 minutes), the calendar block shows its lines, and a workout he
 saves from that routine ticks the task.

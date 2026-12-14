@@ -4,7 +4,7 @@
 
 import { MONEY_PATH, validMoney, mergeMoney, potForecast, averageSpend, monthActuals, compare, categoryLabel, gbp, startDay, emptyMoney, lastCovered, inOut } from '../js/money.js';
 import { hoursSummary } from '../js/hours.js';
-import { forecastSettings, forecastPresets, matchingPreset, withPreset, runForecast, hoursFor, monthlySpend, monthlyAway, SAFE_PENCE, FORECAST_ID } from '../js/forecast.js';
+import { bookedAhead, forecastSettings, forecastPresets, matchingPreset, withPreset, runForecast, hoursFor, monthlySpend, monthlyAway, SAFE_PENCE, FORECAST_ID } from '../js/forecast.js';
 
 export async function readMoney(files) {
   const f = await files.read(MONEY_PATH);
@@ -37,7 +37,7 @@ export function moneyLines(money, doc, today) {
   if (fc) {
     const mine = doc?.calendar?.[FORECAST_ID]?.status === 'active';
     const h1 = (n) => (n == null ? '—' : `${n.toFixed(1)} h`);
-    out.push(`Forecast to the start (${mine ? 'his slider settings' : 'the agreed figures'}): ${fs.hours} h a week, ${gbp(monthlySpend(fs))} a month (${Object.entries(fs.spend).sort((a, b) => b[1] - a[1]).map(([c, v]) => `${categoryLabel(c)} ${gbp(v)}`).join(', ')}), ${fs.flights.count} flights at ${gbp(fs.flights.price)}`);
+    out.push(`Forecast to the start (${mine ? 'his slider settings' : 'the agreed figures'}): booked shifts${bookedAhead(doc, today).through ? ` (to ${bookedAhead(doc, today).through})` : ''} then ${fs.hours} h a week, ${gbp(monthlySpend(fs))} a month (${Object.entries(fs.spend).sort((a, b) => b[1] - a[1]).map(([c, v]) => `${categoryLabel(c)} ${gbp(v)}`).join(', ')}), ${fs.flights.count} flights at ${gbp(fs.flights.price)}`);
     if (fs.oneOffs.length) out.push(`  One-offs: ${fs.oneOffs.map((o) => `${o.label} ${o.amount > 0 ? '+' : ''}${gbp(o.amount)} in ${o.month}${o.on ? '' : ' (off)'}`).join(' · ')}`);
     out.push(`  From ${gbp(fc.from.total)} on ${fc.from.day}: ${fc.rows.map((r) => `${r.month} ${gbp(r.pot)}`).join(' · ')}`);
     if (monthlyAway(fs) !== monthlySpend(fs)) out.push(`  In Salzburg (his EU days): ${gbp(monthlyAway(fs))} a month (${cats(fs.away)})`);

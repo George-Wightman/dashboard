@@ -68,7 +68,9 @@ test('Body shows the next session and the back mornings, and its big view 90 of 
   assert.ok(read('sw.js').includes("'js/ui/coach.js'"));
 });
 
-test('review minors: the playbook and the README say a session trained early ticks only once its task is moved to that day', () => {
-  assert.match(read('claude/skill/playbooks/gym.md'), /trains?\s+(a\s+session|it)\s+early[^.]*move\s+(the|its)\s+task\s+to\s+(that|the)\s+day\s+first/i);
-  assert.match(read('README.md'), /train(ing)?\s+(a\s+session|it)\s+early[^.]*move\s+(the|its)\s+task\s+to\s+(that|the)\s+day\s+first/i);
+// Since Nov 2026 George runs his own routines: the skill and the README say Claude never writes sessions.
+test('the skill and the README say he runs his own routines and Claude writes no sessions', () => {
+  assert.match(read('claude/skill/playbooks/gym.md'), /never use the `session` op/i);
+  assert.match(read('claude/skill/SKILL.md'), /Never use\s+the `session` op/i);
+  assert.match(read('README.md'), /You run your own routines in Hevy/);
 });

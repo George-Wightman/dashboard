@@ -24,6 +24,7 @@ import {
 } from '../js/gym.js';
 import { checkinsSince } from '../js/checkins.js';
 import { duolingoStatusLine } from '../js/duolingo.js';
+import { connections } from '../js/connections.js';
 import { hebrewPingsLine } from '../js/hebrew-voice.js';
 import { mealsOn, dayProtein, weekKcal, fuelSettings, maintenanceVerdict, MAX_TRIES, batches, batchEaten, batchServings, BATCH_DAYS, mealValue, macroGap, dayBalance, weekBalance } from '../js/food.js';
 import { BACK, backScores, sessionTasks, sessionLines, routinesOf, routineFor, sessionWorkout, readyMarks } from '../js/coach.js';
@@ -164,6 +165,9 @@ function plannerRead(doc, day) {
   if (duo) out.push(`  ${duo}`);
   const pings = hebrewPingsLine(doc, when);
   if (pings) out.push(`  ${pings}`);
+  // Where everything comes from (js/connections.js; ⚙ → Connections shows the same, with this device's sync).
+  const conns = connections(doc, { now: new Date() });
+  if (conns.length) out.push(`  Connections: ${conns.map((c) => `${c.name} ${c.state}${c.last ? ` (${when(c.last)})` : ''}${c.problem ? `: ${c.problem}` : ''}`).join(' · ')}`);
   out.push(`  Colours George's calendars take (not for areas): ${s?.takenColors?.length ? s.takenColors.join(', ') : 'not known until the planner runs'}`);
   // George's calendars by name, because without them anyone looking at his calendar from outside the
   // dashboard has to guess what they're called — and guessing one out of seven once had a whole
@@ -651,7 +655,7 @@ function hoursRead(doc, today) {
   out.push(`Average over the last 8 full weeks: ${s.weeklyAverage} h a week`);
   if (s.slips.length) {
     out.push('Payslips (paid hours vs calendar hours for the days each paid):');
-    for (const p of s.slips) out.push(`  ${p.period} (${p.from} to ${p.to}): paid ${p.hours} h, calendar ${p.calendarHours} h${p.diff ? ` (${p.diff > 0 ? '+' : ''}${p.diff})` : ''} · ${gbp(p.net)} net`);
+    for (const p of s.slips) out.push(`  ${p.period} (${p.from} to ${p.to}): paid ${p.hours} h, calendar ${p.calendarHours} h${p.diff ? ` (${p.diff > 0 ? '+' : ''}${p.diff})` : ''}${p.rotaHours == null ? '' : `, RotaCloud ${p.rotaHours} h${p.rotaDiff ? ` (${p.rotaDiff > 0 ? '+' : ''}${p.rotaDiff})` : ''}`} · ${gbp(p.net)} net`);
   }
   if (s.upcoming.length) out.push(`Booked ahead: ${s.upcoming.map((x) => `${dayName(x.day, today)} ${Math.round(x.minutes / 6) / 10} h`).join(' · ')}`);
   if (s.notCounted.length) out.push(`Not counted (title isn't a shift): ${s.notCounted.map((x) => `${x.day} "${x.title}" [${x.eventId}]`).join(' · ')}`);

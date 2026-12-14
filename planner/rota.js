@@ -11,6 +11,8 @@
 //
 // Pure apart from the services handed in. Never throws: problems come back as `error`.
 
+import { logicalDay } from '../js/dates.js';
+
 export const FEED = /^(?:https?|webcal):\/\/feeds\.rotacloud\.com\/\S+$/i;
 // Calendar writes per run: the first fill (about 190 shifts) takes two runs, not a burst Google refuses.
 export const WRITES_PER_RUN = 100;
@@ -159,17 +161,32 @@ export function rotaActions(feed, events, { limit = WRITES_PER_RUN, now = Date.n
   return { actions: actions.slice(0, limit), left: Math.max(0, actions.length - limit) };
 }
 
+// Minutes of shifts by day (his day, which starts at `dayStartHour`), for the payslip check.
+export function rotaDays(feed, dayStartHour = 4) {
+  const out = {};
+  for (const s of feed) {
+    if (!s.start.dateTime || !s.end.dateTime) continue;
+    const min = Math.round((Date.parse(s.end.dateTime) - Date.parse(s.start.dateTime)) / 60000);
+    if (!(min > 0)) continue;
+    const day = logicalDay(new Date(s.start.dateTime), dayStartHour);
+    out[day] = (out[day] ?? 0) + min;
+  }
+  return Object.fromEntries(Object.entries(out).sort(([a], [b]) => a.localeCompare(b)));
+}
+
 // ---- A run -------------------------------------------------------------------------------------------
 
 // cals: Google's calendar list entries ({ id, summary, summaryOverride, backgroundColor, foregroundColor }).
 // request(url) → { status, text }. props: { get, put, drop }. hash(text) → a short digest.
-// Returns { hide: Set of calendar ids the planner should not read, wrote, created, error }.
-export function syncRota({ Calendar, cals, request, props, hash, now = () => new Date(), log = () => {} }) {
-  const out = { hide: new Set(), wrote: 0, created: false, error: null };
+// needFeed: parse the feed even when it hasn't changed. Returns { hide: Set of calendar ids the planner
+// should not read, wrote, created, feed (the shifts, when it was read), error }.
+export function syncRota({ Calendar, cals, request, props, hash, now = () => new Date(), log = () => {}, needFeed = false }) {
+  const out = { hide: new Set(), wrote: 0, created: false, feed: null, error: null, active: false };
   const subs = cals.filter((c) => FEED.test(String(c.summary ?? '').trim()));
   let url = props.get('ROTA_FEED_URL');
   if (!url && subs.length) { url = subs[0].summary.trim(); props.put('ROTA_FEED_URL', url); }
   if (!url) return out;
+  out.active = true;
   url = url.replace(/^webcal:/i, 'https:');
   let mirrorId = props.get('ROTA_CALENDAR_ID');
   if (mirrorId && !cals.some((c) => c.id === mirrorId)) {
@@ -187,8 +204,10 @@ export function syncRota({ Calendar, cals, request, props, hash, now = () => new
     if (res.status !== 200) throw new Error(`RotaCloud answered ${res.status}`);
     const key = hash(feedKey(res.text));
     const t = now().getTime();
-    if (mirrorId && ready() && props.get('ROTA_KEY') === key && t - Number(props.get('ROTA_CHECKED') ?? 0) < CHECK_MS) return hide();
+    const fresh = props.get('ROTA_KEY') !== key;
+    if (mirrorId && ready() && !fresh && !needFeed && t - Number(props.get('ROTA_CHECKED') ?? 0) < CHECK_MS) return hide();
     const feed = parseIcs(res.text);
+    if (fresh || needFeed) out.feed = feed;
     if (!mirrorId) {
       const sub = subs[0];
       const made = Calendar.Calendars.insert({ summary: (sub?.summaryOverride || 'RotaCloud shifts').trim(), timeZone: 'Europe/London' });

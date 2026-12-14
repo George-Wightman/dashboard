@@ -1,4 +1,4 @@
-// Settings: which version this is at the top, then sync, the day, Gemini, notifications, the look, Claude
+// Settings: which version this is at the top, then where everything comes from (Connections), then sync, the day, Gemini, notifications, the look, Claude
 // (everything Claude steers, js/ui/claude.js) and backups,
 // each folded away showing what it's set to (they're set once and rarely touched). Settings are
 // device-local and never synced.
@@ -12,6 +12,8 @@ import { readPlannerConfig, checkConfigField } from '../calendar.js';
 import { versionStatus, recentChanges, buildStamp, HISTORY_URL } from '../version.js';
 import { claudePanel, claudeSummary } from './claude.js';
 import { pushState, turnOn, turnOff } from '../push-client.js';
+import { connections, connectionsSummary } from '../connections.js';
+import { momentLabel } from '../calendar.js';
 
 // Daylight or the classic screen, and where Daylight's sky reckons the sun from.
 const SCREEN_CHOICES = [['daylight', 'Daylight'], ['classic', 'Classic']];
@@ -104,6 +106,29 @@ function widgetsGroup(ctx) {
       const link = widgetsLink(ctx.store.doc());
       if (link) location.href = link;
     } }, 'Connect the widgets app')) : null);
+}
+
+// Connections (js/connections.js): each source, what it brings, when it last worked, what's wrong.
+const STATE_WORDS = { ok: 'working', quiet: 'quiet', problem: 'problem', off: 'paused' };
+function connectionsList(ctx) {
+  const s = ctx.store.settings();
+  const hebrew = ctx.hebrewStatus();
+  const now = new Date();
+  return connections(ctx.store.doc(), {
+    now,
+    sync: { set: ctx.syncOn(), lastSynced: ctx.lastSynced(), problem: ctx.syncProblem() },
+    hebrew: { set: !!(s.hebrewRepo && s.hebrewToken), at: hebrew.at ? new Date(hebrew.at).toISOString() : null, problem: ctx.hebrewSyncProblem() },
+    money: ctx.money?.() ?? null,
+  });
+}
+function connectionsBody(list) {
+  const now = new Date();
+  return h('ul', { class: 'conn' }, list.map((c) => h('li', { class: `conn-${c.state}` },
+    h('span', { class: 'conn-dot', 'aria-hidden': 'true' }),
+    h('span', { class: 'conn-name' }, c.name),
+    h('span', { class: 'conn-when muted' }, `${STATE_WORDS[c.state]}${c.last ? ` · ${momentLabel(c.last, now)}` : ''}`),
+    h('small', { class: 'conn-what muted' }, c.brings),
+    c.problem ? h('small', { class: 'conn-problem error' }, c.problem) : null)));
 }
 
 // One folded group: its name, what it's set to now, and its fields.
@@ -235,6 +260,13 @@ export function openSettings(ctx) {
     h('h2', {}, 'Settings'),
     syncStatus,
     versionSection(ctx),
+    (() => {
+      const list = connectionsList(ctx);
+      const bad = list.some((c) => c.state === 'problem');
+      return group('Connections', connectionsSummary(list), bad,
+        h('p', { class: 'note' }, 'Where everything here comes from, and when each last worked. "Quiet" means it hasn\'t reported for a while: usually nothing, but worth a look if it stays.'),
+        connectionsBody(list));
+    })(),
     group('GitHub sync', syncSet ? `${s.repo}, key saved` : 'not set up', !syncSet || !!problem,
       h('label', { class: 'field' }, h('span', {}, 'Sync repo'), repo),
       h('label', { class: 'field' }, h('span', {}, 'GitHub access key'), token),

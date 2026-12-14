@@ -409,6 +409,18 @@ button.icon { background: none; border: 0; padding: .25rem; font-size: 1.1rem; c
 .group[open] > summary { margin-bottom: .75rem; }
 .group > .note:last-child { margin-bottom: .25rem; }
 .group > .buttons { margin: 0 0 .25rem; }
+/* ⚙ → Connections (js/ui/settings.js): a dot, the name and when, then what it brings and any problem. */
+.conn { list-style: none; margin: 0 0 .25rem; padding: 0; }
+.conn li { display: grid; grid-template-columns: .9rem 1fr auto; column-gap: .4rem; align-items: baseline; padding: .35rem 0; border-top: 1px solid var(--border); }
+.conn li:first-child { border-top: 0; }
+.conn-dot { width: .55rem; height: .55rem; border-radius: 50%; background: var(--muted); align-self: center; }
+.conn-ok .conn-dot { background: var(--accent); }
+.conn-problem .conn-dot { background: var(--bad); }
+.conn-quiet .conn-dot { background: transparent; border: 1.5px solid var(--muted); }
+.conn-name { font-size: .9rem; }
+.conn-when { font-size: .8rem; text-align: right; }
+.conn-what, .conn-problem { grid-column: 2 / -1; font-size: .78rem; }
+.conn-problem { min-height: 0; }
 .version-line { margin: 0; font-size: .85rem; }
 .version-line.update { color: var(--accent); }
 .version-line + .buttons { margin-top: .5rem; }

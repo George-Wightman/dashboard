@@ -18,13 +18,13 @@ const sha = (t) => crypto.createHash('sha256').update(t).digest('hex');
 const URL = 'https://feeds.rotacloud.com/calendar/abc123/feed.ics';
 const SUB = 'sub@import.calendar.google.com';
 
-const vevent = (uid, from, to, summary = 'Signify Group', extra = '') =>
+const vevent = (uid, from, to, summary = 'Shift', extra = '') =>
   `BEGIN:VEVENT\r\nUID:${uid}\r\nDTSTART:${from}\r\nDTEND:${to}\r\nDTSTAMP:20261214T111710Z\r\nDESCRIPTION:\r\nSUMMARY:${summary}\r\n${extra}END:VEVENT\r\n`;
 const ics = (...events) => `BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//RotaCloud//RotaCloud//EN\r\n${events.join('')}END:VCALENDAR\r\n`;
 
 test('parseIcs: UTC times, a named zone, an all-day event, folded and escaped text; cancelled ones left out', () => {
   const text = ics(
-    vevent('1', '20261215T090000Z', '20261215T130000Z', 'Signify Group (WT)'),
+    vevent('1', '20261215T090000Z', '20261215T130000Z', 'Shift (WT)'),
     'BEGIN:VEVENT\r\nUID:2\r\nDTSTART;TZID=Europe/Vienna:20260701T090000\r\nDTEND;TZID="Europe/Vienna":20260701T100000\r\n'
       + 'SUMMARY:Long\r\n  title\\, with a comma\r\nDESCRIPTION:line one\\nline two\r\nEND:VEVENT\r\n',
     'BEGIN:VEVENT\r\nUID:3\r\nDTSTART;VALUE=DATE:20261224\r\nDTEND;VALUE=DATE:20261225\r\nSUMMARY:Off\r\nEND:VEVENT\r\n',
@@ -32,7 +32,7 @@ test('parseIcs: UTC times, a named zone, an all-day event, folded and escaped te
   );
   const got = parseIcs(text);
   assert.deepEqual(got.map((s) => s.uid), ['1', '2', '3']);
-  assert.deepEqual(got[0], { uid: '1', summary: 'Signify Group (WT)', description: '', location: '',
+  assert.deepEqual(got[0], { uid: '1', summary: 'Shift (WT)', description: '', location: '',
     start: { dateTime: '2026-12-15T09:00:00.000Z' }, end: { dateTime: '2026-12-15T13:00:00.000Z' } });
   // Vienna is UTC+2 in July.
   assert.equal(got[1].start.dateTime, '2026-07-01T07:00:00.000Z');
@@ -49,7 +49,7 @@ test('feedKey ignores DTSTAMP, which changes on every fetch, and nothing else', 
   assert.notEqual(feedKey(a), feedKey(a.replace('T130000Z', 'T140000Z')));
 });
 
-const shift = (uid, from, to, summary = 'Signify Group') => ({ uid, summary, description: '', location: '', start: { dateTime: from }, end: { dateTime: to } });
+const shift = (uid, from, to, summary = 'Shift') => ({ uid, summary, description: '', location: '', start: { dateTime: from }, end: { dateTime: to } });
 const mirrored = (id, s) => ({ id, ...eventBody(s), status: 'confirmed' });
 
 test('rotaActions: new shifts in, moved ones patched, dropped ones out — his own events and old history kept', () => {
@@ -83,7 +83,7 @@ test('rotaActions: at most the limit a run, the shifts nearest now first', () =>
 });
 
 // Google's calendar list and the Calendar service, with what syncRota adds on top of the planner's fake.
-function google(entries = [{ id: SUB, summary: URL, summaryOverride: 'Signify Shifts', backgroundColor: '#ff0000' }]) {
+function google(entries = [{ id: SUB, summary: URL, summaryOverride: 'Shifts', backgroundColor: '#ff0000' }]) {
   const cal = new FakeCalendar([], CALS.map((c) => ({ ...c })));
   for (const e of entries) cal.calendars.push({ ...e, name: e.summaryOverride ?? e.summary });
   const svc = cal.service();
@@ -114,7 +114,7 @@ test('syncRota: finds the feed from the subscription, fills its own calendar, th
   const mirror = props.get('ROTA_CALENDAR_ID');
   assert.ok(first.created && mirror);
   const made = cal.calendars.find((c) => c.id === mirror);
-  assert.equal(made.summary, 'Signify Shifts');
+  assert.equal(made.summary, 'Shifts');
   assert.equal(made.backgroundColor, '#ff0000');
   assert.equal(first.wrote, WRITES_PER_RUN);
   // Not all there yet: the planner keeps reading the subscription, and doesn't read the half-filled copy.
@@ -141,7 +141,7 @@ test('syncRota: finds the feed from the subscription, fills its own calendar, th
   assert.equal(u0.start.dateTime, '2026-01-01T01:00:00.000Z');
 
   // He re-adds the subscription some day: the planner still doesn't read it twice, and leaves it be.
-  cal.calendars.push({ id: SUB, summary: URL, summaryOverride: 'Signify Shifts', name: 'Signify Shifts' });
+  cal.calendars.push({ id: SUB, summary: URL, summaryOverride: 'Shifts', name: 'Shifts' });
   const again = syncRota(args());
   assert.deepEqual([...again.hide], [SUB]);
   assert.ok(cal.calendars.some((c) => c.id === SUB));
@@ -175,7 +175,7 @@ test('the planner run: a shift booked in RotaCloud a minute ago is in Hours this
   const { cal, svc } = google();
   const TUE = '2026-12-15';
   const doc = fixture({ items: [] });
-  doc.calendar = { config: { status: 'active', id: 'config', workCalendar: 'Signify Shifts' } };
+  doc.calendar = { config: { status: 'active', id: 'config', workCalendar: 'Shifts' } };
   const repo = new FakeRepo(doc);
   let t = at('2026-12-14', '12:00');
   const feed = ics(vevent('9', '20261215T090000Z', '20261215T130000Z'));
@@ -186,9 +186,9 @@ test('the planner run: a shift booked in RotaCloud a minute ago is in Hours this
   assert.equal(await planner.run(), 'ok');
   const upcoming = repo.doc().calendar['hours:upcoming'].list;
   assert.deepEqual(upcoming.map((s) => [s.day, s.minutes]), [[TUE, 240]]);
-  assert.equal(upcoming[0].title, 'Signify Group');
+  assert.equal(upcoming[0].title, 'Shift');
   const status = repo.doc().calendar.status;
-  assert.equal(status.calendars.filter((c) => c.name === 'Signify Shifts').length, 1);
+  assert.equal(status.calendars.filter((c) => c.name === 'Shifts').length, 1);
   assert.ok(!env.lines.some((l) => l.includes('abc123')), 'the feed address never reaches the log');
 });
 
@@ -196,4 +196,32 @@ test('a RotaCloud problem shows in the attention list', () => {
   const doc = fixture({ items: [] });
   doc.calendar = { 'rota-status': { id: 'rota-status', status: 'active', lastError: 'RotaCloud: RotaCloud answered 503' } };
   assert.ok(attention(doc, '2026-12-14').some((l) => /RotaCloud answered 503/.test(l)));
+});
+
+test('rotaDays: minutes by his day (a shift starting after midnight but before 4am is the day before)', async () => {
+  const { rotaDays } = await import('../planner/rota.js');
+  const feed = parseIcs(ics(
+    vevent('1', '20261215T090000Z', '20261215T130000Z'),
+    vevent('2', '20261215T150000Z', '20261215T170000Z'),
+    vevent('3', '20261217T010000Z', '20261217T020000Z'),
+  ));
+  assert.deepEqual(rotaDays(feed, 4), { '2026-12-15': 360, '2026-12-16': 60 });
+});
+
+test('the planner run keeps RotaCloud\'s days, and a payslip is checked against them', async () => {
+  const { hoursSummary, ROTA_DAYS_ID, PAY_ID, payslipId } = await import('../js/hours.js');
+  const { cal, svc } = google();
+  const doc = fixture({ items: [] });
+  doc.calendar = { config: { status: 'active', id: 'config', workCalendar: 'Shifts' } };
+  const repo = new FakeRepo(doc);
+  const feed = ics(vevent('8', '20261120T090000Z', '20261120T130000Z'), vevent('9', '20261215T090000Z', '20261215T130000Z'));
+  const env = appsScript({ cal, repo, props: { GITHUB_TOKEN: 'ghp_dummy_token_1234567890', SYNC_REPO: 'o/r' }, now: () => at('2026-12-14', '12:00'),
+    gemini: (url) => (url === URL ? { status: 200, body: feed } : { status: 500, body: {} }) });
+  await createPlanner({ ...env, Calendar: svc, version: 'test1' }).run();
+  const saved = repo.doc();
+  assert.deepEqual(saved.calendar[ROTA_DAYS_ID].days, { '2026-11-20': 240, '2026-12-15': 240 });
+  saved.calendar[PAY_ID] = { id: PAY_ID, status: 'active', rate: 10, holidayPct: 0, cutoff: 23 };
+  saved.calendar[payslipId('2026-11')] = { id: payslipId('2026-11'), status: 'active', period: '2026-11', hours: 6, gross: 60, net: 60 };
+  const slip = hoursSummary(saved, '2026-12-14').slips[0];
+  assert.deepEqual([slip.rotaHours, slip.rotaDiff], [4, 2]);
 });

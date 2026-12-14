@@ -24,7 +24,8 @@ import { syncRoutines } from './routines.js';
 import { syncHealth } from './health.js';
 import { recordShifts } from './work.js';
 import { recordUpcoming } from './hours.js';
-import { syncRota } from './rota.js';
+import { ROTA_DAYS_ID } from '../js/hours.js';
+import { syncRota, rotaDays } from './rota.js';
 import { syncDuolingo } from './duolingo.js';
 import { readProperty, writeProperty, deleteProperty, propertyParts } from './properties.js';
 import { processWorkflows } from '../js/workflow.js';
@@ -151,15 +152,24 @@ export function createPlanner({
         Calendar, cals: entries, props: { get, put, drop }, now, log,
         request: (url) => { const res = UrlFetchApp.fetch(url, { muteHttpExceptions: true }); return { status: res.getResponseCode(), text: res.getContentText() }; },
         hash: (text) => sha256Hex(text).slice(0, 32),
+        needFeed: store.doc().calendar?.[ROTA_DAYS_ID]?.status !== 'active',
       });
+      // RotaCloud's minutes by day, for the payslip check (js/hours.js), when the feed changed.
+      if (r.feed) {
+        const days = rotaDays(r.feed, dayStartHour());
+        if (stableStringify(store.doc().calendar?.[ROTA_DAYS_ID]?.days ?? null) !== stableStringify(days)) store.putCalendar(ROTA_DAYS_ID, { days });
+      }
       hide = r.hide;
       if (r.wrote) put('LAST_WRITE', now().getTime());
       if (r.created) entries = calendarEntries();
       const lastError = r.error ? clean(r.error) : null;
       if (lastError) log(lastError);
+      // `checked` (the last good read, for ⚙ → Connections) at most hourly, like the planner's own status.
       const prev = store.doc().calendar?.['rota-status'];
-      if ((prev?.lastError ?? null) !== lastError || (r.wrote && prev?.day !== logicalDay(t, dayStartHour()))) {
-        store.putCalendar('rota-status', { lastError, day: logicalDay(t, dayStartHour()), lastChange: r.wrote ? t.toISOString() : prev?.lastChange ?? null });
+      const checked = lastError ? prev?.checked ?? null : t.toISOString();
+      const due = !prev?.checked || t.getTime() - Date.parse(prev.checked) > HEARTBEAT_MS;
+      if (r.active && ((prev?.lastError ?? null) !== lastError || r.wrote || (!lastError && due))) {
+        store.putCalendar('rota-status', { lastError, checked, lastChange: r.wrote ? t.toISOString() : prev?.lastChange ?? null });
       }
     } catch (err) {
       log(clean(`RotaCloud step failed: ${err?.message ?? err}`));
@@ -528,7 +538,7 @@ export function createPlanner({
       watch.lap('inboundSave');
       // Work shifts for the map (planner/work.js): saved with the run's own push, not before it.
       recordShifts(store, events, { calendarId: find(config.workCalendar)?.id ?? null, today, now: t, dayStartHour: dayStartHour() });
-      // Shifts booked ahead for Hours (planner/hours.js): the Work calendar only, six weeks out.
+      // Shifts booked ahead for Hours (planner/hours.js): the shifts calendar only, six weeks out.
       try {
         const workId = find(config.workCalendar)?.id ?? null;
         if (workId) recordUpcoming(store, listEvents([workId], t.toISOString(), new Date(t.getTime() + 42 * 86400000).toISOString()), { calendarId: workId, now: t, dayStartHour: dayStartHour() });
@@ -686,7 +696,8 @@ export function createPlanner({
       throw new Error(clean(err?.message ?? err));
     }
     const unwatched = [];
-    for (const c of resolveCalendars(calendars(), config).watched) {
+    // Its own copy of RotaCloud isn't watched: only the planner writes it (planner/rota.js).
+    for (const c of resolveCalendars(calendars(), config).watched.filter((x) => x.id !== get('ROTA_CALENDAR_ID'))) {
       try {
         ScriptApp.newTrigger('run').forUserCalendar(c.id).onEventUpdated().create();
       } catch {
