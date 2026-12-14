@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { makeStore } from './helpers.js';
-import { runOp } from '../claude/ops.js';
+import { runOp, fieldWarnings } from '../claude/ops.js';
 import { READS } from '../claude/read.js';
 import { shifts, paySettings } from '../js/hours.js';
 
@@ -57,4 +57,6 @@ test('hours op: a month\'s pay period can end on its own day, and go back to the
   runOp(s, { op: 'hours', periodEnd: { period: '2026-09', to: null } });
   assert.match(READS.hours(s.doc(), s.today()), /This pay period \(2026-09, 2026-08-24 to 2026-09-23\)/);
   assert.throws(() => runOp(s, { op: 'hours', periodEnd: { period: '2026-09', to: '18 Sep' } }), /YYYY-MM-DD/);
+  // apply refuses an op with a field it doesn't know, so periodEnd has to be on the hours field list.
+  assert.deepEqual(fieldWarnings({ op: 'hours', periodEnd: { period: '2026-11', to: '2026-11-25' } }), []);
 });

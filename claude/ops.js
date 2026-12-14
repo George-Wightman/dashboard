@@ -1081,7 +1081,7 @@ export const FIELDS = {
   brief: ['text', 'day'],
   countdown: ['title', 'day', 'cancel'],
   eu: ['from', 'to', 'clear'],
-  hours: ['shifts', 'payslip', 'pay', 'count'],
+  hours: ['shifts', 'payslip', 'pay', 'count', 'periodEnd'],
 };
 
 // Plan entries retain the same practical controls as their standalone counterparts.
