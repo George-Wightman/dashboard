@@ -34,6 +34,7 @@ Pick the row, not the whole file. The detail for each command is below.
 | Add readiness, checklist or success criteria | `capabilities details` | `details` |
 | Make a simple conditional follow-up | `reference workflows`, `workflows` | `rule`, `report` |
 | Review goal direction and suggest next steps | `reference reviews`, `inspect <goal-id>` | `review` |
+| Look someone up on his family tree, or save new research to it | `family [name or id]` | `family-write <tree.json>` |
 | Check a batch without writing | `preview` with the same JSON as apply | `apply` after checking the result |
 
 Four jobs have a playbook of their own. Read the playbook **first**, before any of the reads above:
@@ -112,6 +113,16 @@ His money (`reference money` first, the playbook): the start date, the next pay,
 the start, his average month by category, month by month to the start (`~` is planned), this month so
 far, Salzburg against the UK per week, and plan lines. `money-import <file.json>` merges a ledger you
 built from his statements into money.json.
+
+### `family [name or id]`
+His family tree, researched in its own Claude project and kept as `family/tree.json` beside data.json
+(the Family tree tile shows it). With nothing after it: how many people, generations and timeline
+events, and how sure the tree is. With a name or an id: that person in full (parents, children,
+the link to their parents and what carries it, life, records, timeline), or everyone the words match.
+`family-write <tree.json>` replaces the whole file, once it checks out (every parent and sibling id
+is a person, statuses and event confidences are from the list; the shape is at the top of
+`js/family.js`). If the sandbox refuses the write, commit `family/tree.json` to the sync repo with
+git instead. Only the family tree project writes it: anywhere else, read it and leave it.
 
 ### `map`
 His Civ-style map, worked out from his day scores: tiles, tiles waiting to be claimed, a golden age

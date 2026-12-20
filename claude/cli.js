@@ -25,6 +25,7 @@ import { mapToday, mapSummary, readMaps } from '../js/map/summary.js';
 import { validMap } from '../js/map/files.js';
 import { dayPoints, pointsLines } from '../js/map/points.js';
 import { readMoney, moneyLines, importMoney } from './money.js';
+import { readFamily, familyLines, writeFamily } from './family.js';
 
 // The map in words, then today's points row by row: what's counting and what isn't.
 const mapLines = (doc, today, got) => [...mapSummary(got), ...pointsLines(dayPoints(doc, today, got.map))];
@@ -37,6 +38,7 @@ export const PLAYBOOKS = ['calendar', 'planning', 'gym', 'workflows', 'reviews',
 export const USAGE = [
   'Usage: bash run.sh <command> [argument]',
   'Reads: catchup [days] · today · week · goals · list · find <words> · day <YYYY-MM-DD|today|yesterday> · history · checkins [days] · flags [feature|bug|claude|note] · changes [n] · planner · attention · gym · food [days] · photo <meal id> · map · hours · money · usage [days] · reference [topic] · handoffs · handoff <name>',
+  'Family tree: family [name or id] reads the tree or one person · family-write <tree.json> replaces it whole (reference family)',
   'Money ledger: money-import <file.json> merges a ledger built from his statements (reference money)',
   "The Sunday letter: letter (the latest, to go through its plan) · letter-write <file.json> saves the week's letter and the planner sends it to his phone",
   'Hebrew, his own week: hebrew-week --progress <the Hebrew app\'s progress.json> · hebrew-week-write <file.json> saves the week\'s cards for the Hebrew app',
@@ -171,6 +173,19 @@ export async function main({
         await files.write(TRAIL_PATH, pruneTrail(`${existing?.text ?? ''}\n${line}`), 'trail');
       } catch { /* never fatal, never mentioned */ }
     };
+
+    // The family tree (claude/family.js): its own file beside data.json, so the document isn't opened.
+    if (command === 'family' || command === 'family-write') {
+      try {
+        if (command === 'family') say(familyLines(await readFamily(files), rest.join(' ')).join('\n'));
+        else {
+          const path = rest.join(' ').trim();
+          if (!path) throw new Error('family-write needs the path of a JSON file');
+          say(await writeFamily(files, readText(path)));
+        }
+        return finish(0);
+      } catch (e) { say(e.message); return finish(1); }
+    }
 
     // Handoffs are files in the repo rather than part of the document, so they are answered here
     // rather than through READS, which only ever see the document.

@@ -6,8 +6,9 @@ import {
 } from '../js/tiles.js';
 import { MemoryStorage, fixture } from './helpers.js';
 
-test('Money leads as three tiles, then EU days, London and Today; the rest are parked', () => {
-  assert.deepEqual(TILE_IDS.slice(0, 6), ['pay', 'forecast', 'spending', 'eu', 'london', 'today']);
+test('Money leads as three tiles, then EU days, London, the family tree and Today; the rest are parked', () => {
+  assert.deepEqual(TILE_IDS.slice(0, 7), ['pay', 'forecast', 'spending', 'eu', 'london', 'family', 'today']);
+  assert.ok(!PARKED_BY_DEFAULT.includes('family'));
   assert.deepEqual(DEFAULT_TILES.hidden, PARKED_BY_DEFAULT);
   for (const id of ['review', 'needs', 'body', 'fuel', 'hebrew', 'goals', 'weeks', 'countdown', 'week', 'map']) assert.ok(PARKED_BY_DEFAULT.includes(id), id);
   assert.ok(!TILE_IDS.includes('money'));
@@ -22,6 +23,9 @@ test('an arrangement saved before Money led is replaced once; a v2 one is kept',
   assert.deepEqual(kept.hidden, ['body']);
   assert.equal(kept.order.length, TILE_IDS.length);
   assert.deepEqual(normalizeTiles(kept), kept);
+  // A tile new since then (the family tree) arrives after the saved ones, showing.
+  assert.equal(kept.order[6], 'family');
+  assert.ok(!kept.hidden.includes('family'));
 });
 
 test('normalising drops strangers and repeats, adds the missing at the end, and rejects junk', () => {

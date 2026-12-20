@@ -10,10 +10,11 @@ import { cardioQuotaId } from './gym.js';
 
 export const TILES_KEY = 'dash_tiles';
 // `pay`, `forecast` and `spending` are Money (js/money.js, js/hours.js, js/forecast.js), split up.
-// `eu` is days in the EU (js/eu.js); `london` is where to live (js/london.js); `today` is what's left
+// `eu` is days in the EU (js/eu.js); `london` is where to live (js/london.js); `family` is the family
+// tree (js/family.js), a picture that opens big; `today` is what's left
 // of the day and the next shift. After those, the tiles parked by default: `review` (the week in
 // review, Saturday to Monday), `map` (once the sync repo has a map file), and the routine ones.
-export const TILE_IDS = ['pay', 'forecast', 'spending', 'eu', 'london', 'today',
+export const TILE_IDS = ['pay', 'forecast', 'spending', 'eu', 'london', 'family', 'today',
   'review', 'needs', 'body', 'fuel', 'hebrew', 'goals', 'weeks', 'countdown', 'week', 'map'];
 export const PARKED_BY_DEFAULT = Object.freeze(TILE_IDS.slice(TILE_IDS.indexOf('today') + 1));
 export const DEFAULT_TILES = Object.freeze({ v: 2, order: Object.freeze([...TILE_IDS]), hidden: Object.freeze([...PARKED_BY_DEFAULT]) });
