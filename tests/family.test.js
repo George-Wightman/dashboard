@@ -38,6 +38,9 @@ test('a sound tree passes; each fault is named', () => {
   assert.match(t((d) => { d.people.ben.events[0].conf = 'sure'; }), /ben's event 1/);
   assert.match(t((d) => { d.context[0].year = '1950'; }), /context/);
   assert.match(t((d) => { d.people.ben.link = { grade: 'x' }; }), /link/);
+  assert.equal(t((d) => { d.research = { open: [{ text: 'Who was Eli\'s father?', people: ['eli'], next: 'The 1921 census' }], recent: [{ date: '2026-12-20', text: 'Found Fay' }] }; }), null);
+  assert.match(t((d) => { d.research = { open: [{ text: 'x', people: ['zed'] }] }; }), /open question 1 names "zed"/);
+  assert.match(t((d) => { d.research = { recent: [{ date: '20 Dec', text: 'x' }] }; }), /recent find 1/);
   assert.equal(validFamily(null), false);
 });
 

@@ -86,7 +86,9 @@ function useTree(doc) {
   S.opened = new Set([...S.opened].filter((id) => doc.people[id]));
   S.kin = new Set([...S.kin].filter((id) => doc.people[id]));
   if (!doc.people[S.sel]) S.sel = doc.root;
-  if (S.started) { render({ instant: true }); showPerson(S.sel, true); }
+  const open = doc.research?.open?.length ?? 0;
+  dom.researchBtn.replaceChildren('Research', open ? h('span', { class: 'ft-count' }, ` · ${open} open`) : '');
+  if (S.started) { render({ instant: true }); if (S.panelMode === 'research') showResearch(true); else showPerson(S.sel, true); }
 }
 
 function defaultOpen(doc) {
@@ -133,6 +135,7 @@ function build() {
   const results = h('ul', { class: 'ft-results', role: 'listbox' });
   const menu = h('div', { class: 'ft-menu', role: 'menu' });
   const menuBtn = h('button', { class: 'ft-btn', type: 'button', 'aria-expanded': 'false', 'aria-haspopup': 'true' }, 'More ▾');
+  const researchBtn = h('button', { class: 'ft-btn ft-research-btn', type: 'button', onclick: () => { closeMenu(); showResearch(); } }, 'Research');
   const wires = document.createElementNS(svgNS, 'svg');
   wires.setAttribute('class', 'ft-wires');
   wires.setAttribute('aria-hidden', 'true');
@@ -154,9 +157,9 @@ function build() {
   const panel = h('aside', { class: 'ft-panel', 'aria-label': 'Person details' }, grab, closeSheet, pbody);
   const bar = h('div', { class: 'ft-bar' },
     h('div', { class: 'ft-search', role: 'search' }, q, results),
-    h('div', { class: 'ft-more' }, menuBtn, menu));
+    h('div', { class: 'ft-more' }, researchBtn, menuBtn, menu));
   S.root = h('div', { class: 'ft', 'data-sheet': 'closed' }, bar, h('div', { class: 'ft-main' }, stage, panel));
-  dom = { q, results, menu, menuBtn, wires, world, gens, stage, pbody, panel, grab };
+  dom = { q, results, menu, menuBtn, researchBtn, wires, world, gens, stage, pbody, panel, grab };
 
   // The menu: the essays, the view, and how to move around.
   const item = (label, fn) => h('button', { type: 'button', role: 'menuitem', onclick: () => { closeMenu(); fn(); } }, label);
@@ -561,9 +564,12 @@ function personNodes(id) {
 }
 
 // A note to Claude about this person: a For Claude flag, like the Note for Claude widget's.
+// With no id, a note about the tree as a whole (from the research panel).
 function flagBox(id) {
-  const n = P(id);
-  const box = h('textarea', { rows: 2, maxlength: 900, class: 'ft-flag-text', 'aria-label': `A note to Claude about ${n.name}`, placeholder: 'Something to check, a question, a correction…' });
+  const n = id ? P(id) : null;
+  const about = n ? `Family tree, ${n.name}` : 'Family tree';
+  const doing = n ? `the family tree, reading ${n.name} (${id})` : 'the family tree, its research';
+  const box = h('textarea', { rows: 2, maxlength: 900, class: 'ft-flag-text', 'aria-label': n ? `A note to Claude about ${n.name}` : 'A note to Claude about the tree', placeholder: n ? 'Something to check, a question, a correction…' : 'A lead, a question, something a relative said…' });
   box.value = S.draft;
   box.addEventListener('input', () => { S.draft = box.value; grow(box); });
   const status = h('p', { class: 'ft-sent', role: 'status' }, S.sent);
@@ -572,7 +578,7 @@ function flagBox(id) {
     if (!text) { box.focus(); return; }
     const ctx = S.ctx;
     try {
-      ctx.store.addFlag(`Family tree, ${n.name}: ${text}`, ctx.flagState?.(), 'me', 'claude', { doing: `the family tree, reading ${n.name} (${id})` });
+      ctx.store.addFlag(`${about}: ${text}`, ctx.flagState?.(), 'me', 'claude', { doing });
     } catch (e) { status.textContent = e.message; return; }
     S.draft = ''; box.value = ''; grow(box);
     S.sent = `Sent to Claude at ${clockLabel(new Date().toISOString())}.`;
@@ -589,6 +595,23 @@ function showPerson(id, keepScroll) {
   const top = dom.pbody.scrollTop;
   dom.pbody.replaceChildren(...personNodes(id));
   dom.pbody.scrollTop = keepScroll ? top : 0;
+}
+// The research: what's still open (and what would answer it), and the latest finds.
+function showResearch(keepScroll) {
+  S.panelMode = 'research';
+  const r = S.doc.research ?? {};
+  const who = (ids) => (ids?.length ? h('div', { class: 'ft-who' }, ids.filter((k) => P(k)).map((k) => h('button', { type: 'button', 'data-go': k }, P(k).name))) : null);
+  const top = dom.pbody.scrollTop;
+  dom.pbody.replaceChildren(h('button', { class: 'ft-back', type: 'button', 'data-go': S.sel }, `← ${P(S.sel).name}`),
+    h('h2', {}, 'Research'),
+    ...sec('Still open', (r.open ?? []).length
+      ? h('ol', { class: 'ft-open' }, r.open.map((q) => h('li', {}, h('p', {}, q.text), q.next ? h('p', { class: 'ft-next' }, h('b', {}, 'Next: '), q.next) : null, who(q.people))))
+      : h('p', { class: 'ft-src' }, 'Nothing open just now.')),
+    ...((r.recent ?? []).length ? sec('Latest finds', h('ul', { class: 'ft-recent' }, r.recent.map((x) =>
+      h('li', {}, h('span', { class: 'ft-date' }, new Date(`${x.date}T12:00:00`).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })), h('span', {}, x.text))))) : []),
+    flagBox(null));
+  dom.pbody.scrollTop = keepScroll ? top : 0;
+  if (!wide() && S.sheet !== 'full') setSheet('full');
 }
 function showEssay(e) {
   S.panelMode = 'essay';
@@ -615,7 +638,8 @@ function showHelp() {
 }
 function onPanelClick(e) {
   const g = e.target.closest('[data-go]');
-  if (g) { reveal(g.dataset.go); return; }
+  // On a phone, the sheet drops to half so the person can be seen on the tree.
+  if (g) { reveal(g.dataset.go); if (!wide() && S.sheet === 'full') setSheet('half'); return; }
   const a = e.target.closest('[data-act]');
   if (a) { if (a.dataset.act === 'par') toggleParents(S.sel); else toggleKin(S.sel); }
 }

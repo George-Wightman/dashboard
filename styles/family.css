@@ -177,3 +177,20 @@
 @media (prefers-reduced-motion: reduce) { .ft *, .ft-tile * { transition: none !important; } }
 /* The tile is the picture and its banner; the heading would only say the same again. */
 .tile[data-tile="family"] .tile-head h2 { visibility: hidden; }
+
+/* Research (the button at the top): what's still open, and the latest finds. */
+.ft-more { display: flex; gap: 6px; align-items: center; }
+.ft-research-btn { background: var(--ft-accent-soft); border-color: color-mix(in srgb, var(--ft-accent) 35%, var(--ft-rule)); color: var(--ft-accent); font-weight: 600; }
+.ft-open { margin: 0 0 8px; padding-left: 20px; }
+.ft-open li { margin: 0 0 16px; }
+.ft-open li p { margin: 0 0 6px; }
+.ft-pbody p.ft-next { font-size: 13.5px; color: var(--ft-soft); }
+.ft-next b { color: var(--ft-ink); font-weight: 600; }
+.ft-who { display: flex; flex-wrap: wrap; gap: 5px; }
+.ft-who button { font-size: 12.5px; border: 1px solid var(--ft-rule); background: var(--ft-paper); border-radius: 999px; padding: 3px 10px; cursor: pointer; }
+.ft-who button:hover { border-color: var(--ft-accent); color: var(--ft-accent); }
+.ft-recent { list-style: none; margin: 0 0 8px; padding: 0; }
+.ft-recent li { display: flex; gap: 12px; padding: 6px 0; border-bottom: 1px solid var(--ft-rule); font-size: 14px; }
+.ft-recent li:last-child { border-bottom: 0; }
+.ft-date { flex: 0 0 48px; color: var(--ft-soft); font-size: 12.5px; font-variant-numeric: tabular-nums; padding-top: 1px; }
+.ft:not(.wide) .ft-count { display: none; }

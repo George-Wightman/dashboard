@@ -12,6 +12,8 @@
 //     link: how strong the joint to the parents is, with what carries it
 //   Event: { year: '1933', text, source, conf: confirmed | probable | possible }
 //   Essay: { id, title, body: [paragraph] }   Context: { year: 1842, text } (what the country was doing)
+//   research?: { open: [{ text, people?: [id], next? }], recent: [{ date: 'YYYY-MM-DD', text }] }
+//     the questions still open and what would answer each, and the latest finds, newest first
 
 export const FAMILY_PATH = 'family/tree.json';
 export const FAMILY_KEY = 'dash_family';
@@ -48,6 +50,18 @@ export function familyProblem(doc) {
   }
   if (!Array.isArray(doc.essays ?? []) || !(doc.essays ?? []).every((e) => obj(e) && str(e.id) && str(e.title) && strs(e.body))) return 'an essay needs an id, a title and a body of paragraphs';
   if (!Array.isArray(doc.context ?? []) || !(doc.context ?? []).every((c) => obj(c) && Number.isInteger(c.year) && str(c.text))) return 'each context line needs a whole-number year and text';
+  const r = doc.research;
+  if (r != null) {
+    if (!obj(r)) return 'research is not an object';
+    for (const [i, q] of (r.open ?? []).entries()) {
+      if (!obj(q) || !str(q.text) || (q.next != null && !str(q.next)) || !strs(q.people)) return `open question ${i + 1} needs text, and people and next if given`;
+      const missing = (q.people ?? []).find((x) => !doc.people[x]);
+      if (missing) return `open question ${i + 1} names "${missing}", who isn't one of the people`;
+    }
+    if (!Array.isArray(r.open ?? []) || !Array.isArray(r.recent ?? [])) return 'research.open and research.recent are lists';
+    const bad = (r.recent ?? []).findIndex((x) => !obj(x) || !/^\d{4}-\d{2}-\d{2}$/.test(x.date) || !str(x.text));
+    if (bad >= 0) return `recent find ${bad + 1} needs a date (YYYY-MM-DD) and text`;
+  }
   return null;
 }
 export const validFamily = (doc) => familyProblem(doc) === null;
