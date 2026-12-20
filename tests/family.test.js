@@ -68,3 +68,42 @@ test('family-write saves a sound tree, refuses a bad one, and family reads it', 
   assert.match(familyLines(doc, 'example').join('\n'), /4 people match/);
   assert.match(familyLines(doc, 'zzz').join('\n'), /No one on the tree/);
 });
+
+import { lineInfo, lineGrade, weakestJoint, relation, chainText, layoutTree, CARD } from '../js/family.js';
+
+test('who is who: relations, line grades and the weakest joint', () => {
+  const d = tree();
+  d.people.ada.link = { grade: 'confirmed', why: 'x' };
+  d.people.ben.link = { grade: 'probable', why: 'y' };
+  const info = lineInfo(d);
+  assert.equal(relation(info, 'ada'), 'You');
+  assert.equal(relation(info, 'ben'), 'Your father');
+  assert.equal(relation(info, 'cora'), 'Your mother');
+  assert.equal(relation(info, 'fay'), 'Your paternal grandmother');
+  assert.equal(relation(info, 'dot'), 'Sibling of your father');
+  assert.equal(chainText(info, 'eli'), 'Your father’s father');
+  assert.equal(lineGrade(d, info, 'ben'), 'confirmed');
+  assert.equal(lineGrade(d, info, 'eli'), 'probable');
+  assert.equal(lineGrade(d, info, 'dot'), null);
+  assert.equal(weakestJoint(d, info, 'eli'), 'ben');
+});
+
+test('the chart: parents above their child, siblings beside, nothing hidden drawn', () => {
+  const d = tree();
+  const shut = layoutTree(d, new Set(), new Set());
+  assert.deepEqual(Object.keys(shut.T).sort(), ['n:ada', 'p:ada']);
+  const open = layoutTree(d, new Set(['ada', 'ben']), new Set(['ben']));
+  const { T, E, S, maxD } = open;
+  assert.equal(maxD, 2);
+  assert.equal(T['n:eli'].y, -2 * CARD.ROW);
+  assert.ok(T['n:eli'].x < T['n:fay'].x);
+  // Ben sits centred under his parents; his sister to his right.
+  assert.equal(T['n:ben'].x + CARD.NW / 2, (T['n:eli'].x + T['n:fay'].x) / 2 + CARD.NW / 2);
+  assert.equal(T['n:dot'].sib, true);
+  assert.ok(T['n:dot'].x > T['n:ben'].x);
+  assert.deepEqual(E, { ada: ['ben', 'cora'], ben: ['eli', 'fay'] });
+  assert.deepEqual(S, { ben: ['dot'] });
+  // No card overlaps another on its row.
+  const row = Object.values(T).filter((t) => t.kind === 'n' && t.y === T['n:ben'].y).sort((a, b) => a.x - b.x);
+  for (let i = 1; i < row.length; i++) assert.ok(row[i].x >= row[i - 1].x + (row[i - 1].sib ? CARD.SW : CARD.NW));
+});

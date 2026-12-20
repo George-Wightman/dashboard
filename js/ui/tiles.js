@@ -25,6 +25,7 @@ import { renderPayBig, renderForecastBig, renderSpendingBig } from './money.js';
 import { renderPayTile, renderForecastTile, renderSpendingTile } from './home-money.js';
 import { renderTodayTile } from './today-tile.js';
 import { renderLondonTile, renderLondonBig } from './london.js';
+import { renderFamilyTile, renderFamilyBig } from './family.js';
 
 // Parts of a tile one under the other, or nothing when none has anything to show.
 const stacked = (...parts) => {
@@ -77,6 +78,12 @@ export const TILES = [
   { id: 'eu', title: 'EU days', area: 'eu', render: (ctx) => renderEuTile({ ...ctx, openEu: () => openBig(ctx, BY_ID.get('eu')) }), big: renderEuBig },
   // Where to live in London (js/ui/london.js).
   { id: 'london', title: 'London', area: 'london', render: renderLondonTile, big: (ctx) => mapSafely(() => renderLondonBig(ctx)) },
+  // The family tree (js/ui/family.js): the tile is only a picture; everything is in the big view.
+  {
+    id: 'family', title: 'Ancestry tree', area: 'family',
+    render: (ctx) => renderFamilyTile({ ...ctx, openFamily: () => openBig(ctx, BY_ID.get('family')) }),
+    big: (ctx) => mapSafely(() => renderFamilyBig(ctx)),
+  },
   // The map (js/ui/map.js): its picture opens it big too. A map that can't draw says so in its own
   // tile rather than taking the rest of the screen with it.
   {

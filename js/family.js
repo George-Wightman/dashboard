@@ -120,3 +120,122 @@ export function generationName(g) {
   if (g === 3) return 'great-grandparent';
   return `${g - 2}× great-grandparent`;
 }
+
+// --- The chart (js/ui/family.js) -------------------------------------------------------------------
+// Two different questions: who a person was (their status), and whether they are really in the
+// root's line. The second is no stronger than the weakest joint between them and the root.
+export const RANK = { certain: 4, confirmed: 3, probable: 2, possible: 1, open: 0 };
+
+// Who is who, worked out once per tree: each direct ancestor's child towards the root, whether they
+// are that child's father ('f', first parent) or mother ('m'), and whose sibling each sibling is.
+export function lineInfo(doc) {
+  const child = {}; const step = {}; const direct = new Set(); const sibOf = {};
+  const walk = (id) => {
+    direct.add(id);
+    (doc.people[id]?.parents ?? []).forEach((k, i) => {
+      if (direct.has(k)) return;
+      child[k] = id; step[k] = i === 0 ? 'f' : 'm'; walk(k);
+    });
+  };
+  walk(doc.root);
+  for (const [id, p] of Object.entries(doc.people)) for (const s of p.siblings ?? []) sibOf[s] ??= id;
+  return { root: doc.root, child, step, direct, sibOf };
+}
+
+export const jointGrade = (doc, id) => doc.people[id]?.link?.grade ?? 'possible';
+
+// How sure it is that a direct ancestor is in the root's line; null for anyone off it.
+export function lineGrade(doc, info, id) {
+  if (!info.direct.has(id)) return null;
+  let g = 'certain';
+  for (let cur = id; cur !== info.root; cur = info.child[cur]) {
+    const c = info.child[cur];
+    if (RANK[jointGrade(doc, c)] < RANK[g]) g = jointGrade(doc, c);
+  }
+  return g;
+}
+
+// The child whose parentage is the weakest joint between this ancestor and the root.
+export function weakestJoint(doc, info, id) {
+  let worst = null;
+  for (let cur = id; cur !== info.root; cur = info.child[cur]) {
+    const c = info.child[cur];
+    if (!worst || RANK[jointGrade(doc, c)] < RANK[jointGrade(doc, worst)]) worst = c;
+  }
+  return worst;
+}
+
+export const spineOf = (info, id) => (info.direct.has(id) ? id : (info.sibOf[id] ?? info.root));
+
+export function stepsTo(info, id) {
+  const s = [];
+  for (let c = id; c !== info.root && info.child[c]; c = info.child[c]) s.unshift(info.step[c]);
+  return s;
+}
+
+// "Your paternal great-grandmother", "Sibling of your father", from the root's point of view.
+export function relation(info, id) {
+  if (id === info.root) return 'You';
+  if (info.direct.has(id)) {
+    const s = stepsTo(info, id); const n = s.length; const male = s[n - 1] === 'f';
+    if (n === 1) return male ? 'Your father' : 'Your mother';
+    const side = s[0] === 'f' ? 'paternal ' : 'maternal '; const g = male ? 'grandfather' : 'grandmother';
+    if (n === 2) return `Your ${side}${g}`;
+    if (n === 3) return `Your ${side}great-${g}`;
+    return `Your ${side}${n - 2}× great-${g}`;
+  }
+  const a = info.sibOf[id];
+  if (a) return a === info.root ? 'Your brother or sister' : `Sibling of ${relation(info, a).replace(/^Your/, 'your')}`;
+  return '';
+}
+
+// "Your father’s mother’s father", for ancestors three or more steps up.
+export function chainText(info, id) {
+  const s = stepsTo(info, spineOf(info, id));
+  return s.length < 2 ? '' : `Your ${s.map((x) => (x === 'f' ? 'father' : 'mother')).join('’s ')}`;
+}
+
+export const genLabel = (d) => ['You', 'Parents', 'Grandparents', 'Great-grandparents'][d] ?? `${d - 2}× great-grandparents`;
+
+// Card sizes and gaps for the chart, in its own units (pixels at zoom 1).
+export const CARD = { NW: 196, NH: 66, SW: 148, SG: 10, HG: 26, VG: 70 };
+CARD.ROW = CARD.NH + CARD.VG;
+
+// Where every card goes. `opened` holds the people whose parents show; `kin` those whose brothers
+// and sisters show beside them. Returns T (key → {x, y, id, kind, sib}: 'n:' a card, 'p:' its
+// parents button, 'k:' its siblings button), E (child → parents drawn), S (person → siblings drawn)
+// and maxD, the highest generation showing. The tree grows upward: generation d sits at y = -d × ROW.
+export function layoutTree(doc, opened, kin) {
+  const { NW, NH, SW, SG, HG, ROW } = CARD;
+  const parentsShown = (id) => (opened.has(id) && doc.people[id].parents?.length ? doc.people[id].parents : []);
+  const sibsShown = (id) => (kin.has(id) && doc.people[id].siblings?.length ? doc.people[id].siblings : []);
+  const ownW = (id) => NW + (sibsShown(id).length ? sibsShown(id).length * (SW + SG) + SG : 0);
+  const pos = {}; const xmin = {}; let cursor = 0; let maxD = 0;
+  const place = (id, d, seen) => {
+    if (seen.has(id)) return;
+    seen.add(id);
+    maxD = Math.max(maxD, d);
+    const ks = parentsShown(id).filter((k) => !seen.has(k));
+    ks.forEach((k) => place(k, d + 1, seen));
+    const placed = ks.filter((k) => pos[k]);
+    let x = placed.length ? (pos[placed[0]].a + pos[placed[placed.length - 1]].a) / 2 - NW / 2 : cursor;
+    if (x < (xmin[d] ?? 0)) x = xmin[d] ?? 0;
+    pos[id] = { x, a: x + NW / 2, d, y: -d * ROW };
+    xmin[d] = x + ownW(id) + HG;
+    if (!placed.length) cursor = Math.max(cursor, x + ownW(id) + HG);
+  };
+  place(doc.root, 0, new Set());
+  const T = {}; const E = {}; const S = {};
+  for (const [id, c] of Object.entries(pos)) {
+    const p = doc.people[id];
+    T[`n:${id}`] = { x: c.x, y: c.y, id, kind: 'n' };
+    if (p.parents?.length) T[`p:${id}`] = { x: c.a, y: c.y, id, kind: 'p' };
+    if (p.siblings?.length) T[`k:${id}`] = { x: c.x + NW, y: c.y + NH / 2, id, kind: 'k' };
+    const ks = parentsShown(id).filter((k) => pos[k]);
+    if (ks.length) E[id] = ks;
+    const sb = sibsShown(id).filter((s) => !pos[s]);
+    sb.forEach((s, i) => { T[`n:${s}`] = { x: c.x + NW + SG + i * (SW + SG), y: c.y, id: s, kind: 'n', sib: true }; });
+    if (sb.length) S[id] = sb;
+  }
+  return { T, E, S, maxD };
+}

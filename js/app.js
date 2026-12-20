@@ -40,6 +40,7 @@ import { loadCached, refreshFile, saveCached } from './private.js';
 import { RULES_PATH, RULES_KEY, validRules } from './money-rules.js';
 import { MONEY_PATH, MONEY_KEY, validMoney } from './money.js';
 import { LONDON_PATH, LONDON_KEY, validLondon } from './london.js';
+import { FAMILY_PATH, FAMILY_KEY, validFamily } from './family.js';
 import { LETTERS_PATH, LETTERS_KEY, validLetters } from './letter.js';
 import { openLetter } from './ui/letter.js';
 import { createUsage, deviceOf } from './usage.js';
@@ -102,6 +103,8 @@ let mapsAt = 0;
 let money = loadCached(localStorage, MONEY_KEY, validMoney);
 let rules = loadCached(localStorage, RULES_KEY, validRules);
 let london = loadCached(localStorage, LONDON_KEY, validLondon);
+// The family tree (js/family.js), researched with Claude: null until the sync repo has it.
+let family = loadCached(localStorage, FAMILY_KEY, validFamily);
 // The Sunday letters (js/letter.js), Claude's, null until there.
 let letters = loadCached(localStorage, LETTERS_KEY, validLetters);
 const MAPS_EVERY = 30 * 60 * 1000;
@@ -190,6 +193,7 @@ const ctx = {
   saveMoney: (opts) => saveMoney(opts),
   undoMoneyImport: (at) => undoMoneyImport(at),
   london: () => london,
+  family: () => family,
   letters: () => letters,
   setTiles(next) {
     tiles = normalizeTiles(next);
@@ -432,18 +436,20 @@ async function runMapSync() {
   // Each file on its own: one that can't be fetched keeps its cached copy without stopping the others
   // (a map blip used to leave money and London unread until the next half hour).
   const files = (path) => clientFor(token, repo, path);
-  const [nextMaps, nextMoney, nextLondon, nextLetters, nextRules] = await Promise.all([
+  const [nextMaps, nextMoney, nextLondon, nextLetters, nextRules, nextFamily] = await Promise.all([
     refreshMaps({ clientFor: files, storage: bigFiles }).catch(() => maps),
     refreshFile({ clientFor: files, storage: localStorage, key: MONEY_KEY, path: MONEY_PATH, valid: validMoney }).catch(() => money),
     refreshFile({ clientFor: files, storage: localStorage, key: LONDON_KEY, path: LONDON_PATH, valid: validLondon }).catch(() => london),
     refreshFile({ clientFor: files, storage: localStorage, key: LETTERS_KEY, path: LETTERS_PATH, valid: validLetters }).catch(() => letters),
     refreshFile({ clientFor: files, storage: localStorage, key: RULES_KEY, path: RULES_PATH, valid: validRules }).catch(() => rules),
+    refreshFile({ clientFor: files, storage: localStorage, key: FAMILY_KEY, path: FAMILY_PATH, valid: validFamily }).catch(() => family),
   ]);
   maps = nextMaps;
   money = nextMoney;
   rules = nextRules;
   london = nextLondon;
   letters = nextLetters;
+  family = nextFamily;
   if (canRun()) render();
 }
 
