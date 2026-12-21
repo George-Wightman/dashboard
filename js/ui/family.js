@@ -210,10 +210,20 @@ function closeMenu() {
 }
 
 // The panel sits beside the tree when there's room, as a sheet over it when there isn't.
+// A wide but short screen (a phone turned sideways) gives the tree the whole width, and the panel
+// slides in over its right-hand side as a drawer instead of taking a column.
 const wide = () => (S.root?.clientWidth ?? 0) >= 760;
+const drawer = () => wide() && (S.root?.clientHeight ?? 0) < 560;
+const overlay = () => !wide() || drawer();
+const openState = () => (drawer() ? 'full' : 'half');
 function syncWide() {
   S.root.classList.toggle('wide', wide());
-  if (wide()) setSheet('closed', true);
+  S.root.classList.toggle('drawer', drawer());
+  if (!overlay()) setSheet('closed', true);
+  // Turning the phone refits the tree to the new shape.
+  const shape = drawer() ? 'drawer' : wide() ? 'wide' : 'tall';
+  if (S.shape && S.shape !== shape && S.LAY) flyTo(fitCam(false), 300);
+  S.shape = shape;
 }
 
 // --- Laying out and drawing ------------------------------------------------------------------------
@@ -435,7 +445,8 @@ function flyTo(to, dur = 480) { S.momentum = null; S.camA = { from: { ...S.cam }
 // --- Camera helpers -------------------------------------------------------------------------------
 function view() {
   // Its own size, not getBoundingClientRect's: the sheet scales in as it opens, and that would read small.
-  const w = dom.stage.clientWidth; const full = dom.stage.clientHeight;
+  const full = dom.stage.clientHeight;
+  const w = dom.stage.clientWidth - (drawer() && S.sheet !== 'closed' ? dom.panel.offsetWidth : 0);
   return { w, h: !wide() && S.sheet === 'half' ? Math.max(160, full * 0.55) : full };
 }
 function boxOf(id) { const t = S.LAY.T[`n:${id}`]; return t ? { x: t.x, y: t.y, w: t.sib ? SW : NW, h: NH } : null; }
@@ -444,10 +455,10 @@ function ensureVisible(id, center) {
   if (!b) return;
   const v = view(); const m = 40;
   let s = S.cam.s;
-  if (center && !wide()) s = Math.max(s, 0.72);
+  if (center && overlay()) s = Math.max(s, drawer() ? 0.6 : 0.72);
   const sx = S.cam.x + b.x * s; const sy = S.cam.y + b.y * s;
   const inside = sx > m && sy > m && sx + b.w * s < v.w - m && sy + b.h * s < v.h - m;
-  if (inside && s === S.cam.s && (!center || wide())) return;
+  if (inside && s === S.cam.s && (!center || !overlay())) return;
   flyTo({ x: v.w / 2 - (b.x + b.w / 2) * s, y: v.h / 2 - (b.y + b.h / 2) * s, s });
 }
 function bounds() {
@@ -460,9 +471,9 @@ function bounds() {
   return { x0, y0, w: x1 - x0, h: y1 - y0 };
 }
 function fitCam(whole) {
-  const v = view(); const b = bounds(); const pad = wide() ? 56 : 28;
+  const v = view(); const b = bounds(); const pad = wide() && !drawer() ? 56 : 24;
   let s = Math.min((v.w - pad * 2) / b.w, (v.h - pad * 2 - 20) / b.h, 1);
-  s = clamp(s, whole ? MINS : (wide() ? 0.72 : 0.5), 1);
+  s = clamp(s, whole ? MINS : (drawer() ? 0.42 : wide() ? 0.72 : 0.5), 1);
   const g = S.LAY.T[`n:${S.doc.root}`];
   const x = (b.w * s <= v.w - pad * 2) ? (v.w - b.w * s) / 2 - b.x0 * s : v.w / 2 - (g.x + NW / 2) * s;
   const y = (b.h * s <= v.h - pad * 2) ? (v.h - b.h * s) / 2 - b.y0 * s : v.h - pad - 36 - (g.y + NH) * s;
@@ -498,8 +509,8 @@ function toggleKin(id) {
 function select(id, o = {}) {
   S.sel = id; S.draft = ''; S.sent = '';
   refreshSel(); showPerson(id);
-  if (!wide() && S.sheet === 'closed') setSheet('half');
-  requestAnimationFrame(() => ensureVisible(id, !wide() || o.center));
+  if (overlay() && S.sheet === 'closed') setSheet(openState());
+  requestAnimationFrame(() => ensureVisible(id, overlay() || o.center));
   if (o.focus) S.els.get(`n:${id}`)?.focus({ preventScroll: true });
   save();
 }
@@ -611,14 +622,14 @@ function showResearch(keepScroll) {
       h('li', {}, h('span', { class: 'ft-date' }, new Date(`${x.date}T12:00:00`).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })), h('span', {}, x.text))))) : []),
     flagBox(null));
   dom.pbody.scrollTop = keepScroll ? top : 0;
-  if (!wide() && S.sheet !== 'full') setSheet('full');
+  if (overlay() && S.sheet !== 'full') setSheet('full');
 }
 function showEssay(e) {
   S.panelMode = 'essay';
   dom.pbody.replaceChildren(h('button', { class: 'ft-back', type: 'button', 'data-go': S.sel }, `← ${P(S.sel).name}`),
     h('h2', {}, e.title), ...(e.body ?? []).map((t) => h('p', {}, t)));
   dom.pbody.scrollTop = 0;
-  if (!wide()) setSheet('full');
+  if (overlay()) setSheet('full');
 }
 function showHelp() {
   S.panelMode = 'help';
@@ -634,7 +645,7 @@ function showHelp() {
       touch ? null : h('li', {}, '↑ father, Shift+↑ mother, ↓ back towards you, ← → along the row, Enter opens or closes parents, / searches.')),
     h('p', { class: 'ft-src' }, 'The highlighted line traces the selected person back down to you. The colour of a card is how sure it is that they are in your line; the star marks someone with a war record or a role of note.'));
   dom.pbody.scrollTop = 0;
-  if (!wide()) setSheet('full');
+  if (overlay()) setSheet('full');
 }
 function onPanelClick(e) {
   const g = e.target.closest('[data-go]');
@@ -646,7 +657,7 @@ function onPanelClick(e) {
 
 // --- The sheet on a phone ----------------------------------------------------------------------------
 function setSheet(s, quiet) {
-  if (wide()) s = 'closed';
+  if (!overlay()) s = 'closed';
   S.sheet = s;
   if (!S.root) return;
   S.root.dataset.sheet = s;
@@ -749,11 +760,11 @@ function wireGestures(stage) {
   const tap = (target, e) => {
     const pip = target.closest?.('.ft-pip'); const node = target.closest?.('.ft-node');
     if (pip?._act) { pip._act(); return; }
-    if (node) { const { id } = node.dataset; if (id === S.sel && !wide() && S.sheet === 'closed') setSheet('half'); select(id); return; }
+    if (node) { const { id } = node.dataset; if (id === S.sel && overlay() && S.sheet === 'closed') setSheet(openState()); select(id); return; }
     const r = stage.getBoundingClientRect(); const x = e.clientX - r.left; const y = e.clientY - r.top;
     if (e.timeStamp - lastTap.t < 330 && Math.hypot(x - lastTap.x, y - lastTap.y) < 30) { zoomAt(1.8, x, y, true); lastTap.t = 0; return; }
     lastTap = { t: e.timeStamp, x, y };
-    if (!wide() && S.sheet !== 'closed') setSheet('closed');
+    if (overlay() && S.sheet !== 'closed') setSheet('closed');
   };
   let trackpad = false;
   stage.addEventListener('wheel', (e) => {
@@ -772,7 +783,7 @@ function onKey(e) {
   const inInput = e.target.closest?.('input,textarea');
   if (e.key === '/' && !inInput) { e.preventDefault(); dom.q.focus(); return; }
   if (inInput) return;
-  if (e.key === 'Escape' && (S.menu || (!wide() && S.sheet !== 'closed'))) {
+  if (e.key === 'Escape' && (S.menu || (overlay() && S.sheet !== 'closed'))) {
     e.preventDefault(); e.stopPropagation(); // the first Escape closes the menu or the sheet, not the whole view
     if (S.menu) closeMenu(); else setSheet('closed');
     return;
