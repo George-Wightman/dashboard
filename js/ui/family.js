@@ -14,6 +14,8 @@ import {
   CARD, RANK, tidyFamily, lineInfo, lineGrade, weakestJoint, jointGrade, spineOf, stepsTo, relation, chainText, genLabel, layoutTree, familyStats, GRADES,
 } from '../family.js';
 import { clockLabel } from '../calendar.js';
+import { chapterOf } from '../family-story.js';
+import { renderStory } from './family-story.js';
 
 const { NW, NH, SW, VG, ROW } = CARD;
 const MINS = 0.15; const MAXS = 2.2;
@@ -36,6 +38,7 @@ const S = {
   cam: { x: 0, y: 0, s: 1 }, started: false,
   els: new Map(), cur: {}, LAY: null, edgesDraw: {}, sibsDraw: {}, posA: null, camA: null, momentum: null, raf: 0, lastT: 0,
   genEls: [], q: '', hits: [], act: 0, menu: false, draft: '', sent: '', panelScroll: 0,
+  story: null, storyOn: false, storyScroll: 0, fromStory: false, // the line's story: its page, whether it's open, where it was read to
 };
 let dom = null; // the canvas's own elements, made once
 
@@ -67,12 +70,13 @@ export function renderFamilyBig(ctx) {
   // Opening the view (rather than a repaint while it's open) always frames the tree afresh: a camera
   // kept from last time points at empty space once the tree has grown, or the phone has turned.
   const fresh = !document.getElementById('widget-sheet')?.open;
-  if (fresh) S.refit = true;
+  if (fresh) { S.refit = true; S.fromStory = false; closeStory(); }
   // The sheet takes a few frames to reach its size as it opens; framing the tree before then put it
   // far off-centre, so wait until the canvas has measured the same on two frames running.
   let last = -1;
   const whenSized = (tries) => requestAnimationFrame(() => {
     if (!S.root.isConnected) return;
+    if (S.storyOn && S.story.el.scrollTop !== S.storyScroll) S.story.el.scrollTop = S.storyScroll; // a repaint loses it
     const size = dom.stage.clientWidth * 10000 + dom.stage.clientHeight;
     const settled = dom.stage.clientHeight >= 80 && size === last;
     last = size;
@@ -98,6 +102,7 @@ function useTree(doc) {
   if (!doc.people[S.sel]) S.sel = doc.root;
   const open = doc.research?.open?.length ?? 0;
   dom.researchBtn.replaceChildren('Research', open ? h('span', { class: 'ft-count' }, ` · ${open} open`) : '');
+  useStory(doc.story);
   if (S.started) { render({ instant: true }); if (S.panelMode === 'research') showResearch(true); else if (S.panelMode === 'stats') showStats(true); else showPerson(S.sel, true); }
 }
 
@@ -146,6 +151,7 @@ function build() {
   const menuBtn = h('button', { class: 'ft-btn', type: 'button', 'aria-expanded': 'false', 'aria-haspopup': 'true' }, 'More ▾');
   const researchBtn = h('button', { class: 'ft-btn ft-research-btn', type: 'button', onclick: () => { closeMenu(); showResearch(); } }, 'Research');
   const statsBtn = h('button', { class: 'ft-btn', type: 'button', onclick: () => { closeMenu(); showStats(); } }, 'Stats');
+  const storyBtn = h('button', { class: 'ft-btn', type: 'button', hidden: true, onclick: () => { closeMenu(); openStory(); } }, 'Story');
   const wires = document.createElementNS(svgNS, 'svg');
   wires.setAttribute('class', 'ft-wires');
   wires.setAttribute('aria-hidden', 'true');
@@ -167,9 +173,10 @@ function build() {
   const panel = h('aside', { class: 'ft-panel', 'aria-label': 'Person details' }, grab, closeSheet, pbody);
   const bar = h('div', { class: 'ft-bar' },
     h('div', { class: 'ft-search', role: 'search' }, q, results),
-    h('div', { class: 'ft-more' }, researchBtn, statsBtn, menuBtn, menu));
-  S.root = h('div', { class: 'ft', 'data-sheet': 'closed' }, bar, h('div', { class: 'ft-main' }, stage, panel));
-  dom = { q, results, menu, menuBtn, researchBtn, wires, world, gens, stage, pbody, panel, grab };
+    h('div', { class: 'ft-more' }, storyBtn, researchBtn, statsBtn, menuBtn, menu));
+  const main = h('div', { class: 'ft-main' }, stage, panel);
+  S.root = h('div', { class: 'ft', 'data-sheet': 'closed' }, bar, main);
+  dom = { q, results, menu, menuBtn, researchBtn, storyBtn, bar, main, wires, world, gens, stage, pbody, panel, grab };
 
   // The menu: the essays, the view, and how to move around.
   const item = (label, fn) => h('button', { type: 'button', role: 'menuitem', onclick: () => { closeMenu(); fn(); } }, label);
@@ -187,6 +194,37 @@ function build() {
   });
   // iOS Safari's own pinch would zoom the whole page.
   ['gesturestart', 'gesturechange'].forEach((t) => S.root.addEventListener(t, (e) => e.preventDefault(), { passive: false }));
+}
+
+// --- The line's story (js/ui/family-story.js): a page over the tree ------------------------------------
+function useStory(story) {
+  const on = S.storyOn;
+  closeStory();
+  S.story?.stop(); S.story = null;
+  dom.storyBtn.hidden = !story;
+  if (!story) { S.fromStory = false; return; }
+  S.story = renderStory(story, {
+    back: () => { closeStory(); dom.storyBtn.focus(); },
+    person: (id) => { closeStory(); S.fromStory = true; reveal(id); dom.pbody.querySelector('.ft-back')?.focus({ preventScroll: true }); },
+  });
+  S.story.el.addEventListener('scroll', () => { if (S.storyOn && S.story.el.isConnected && S.story.el.clientHeight) S.storyScroll = S.story.el.scrollTop; }, { passive: true });
+  if (on) openStory();
+}
+// Opens it where it was left, or at a chapter.
+function openStory(chapter = null) {
+  if (!S.story) return;
+  S.storyOn = true;
+  S.root.append(S.story.el);
+  dom.bar.inert = true; dom.main.inert = true;
+  S.story.size();
+  S.story.el.scrollTop = S.storyScroll;
+  if (chapter != null) S.story.go(chapter, true); else S.story.el.querySelector('.fs-back').focus({ preventScroll: true });
+}
+function closeStory() {
+  if (!S.storyOn) return;
+  S.storyOn = false;
+  S.story.el.remove();
+  dom.bar.inert = false; dom.main.inert = false;
 }
 
 function openMenu(item) {
@@ -544,7 +582,7 @@ const famList = (ids) => h('ul', { class: 'ft-fam' }, ids.filter((k) => P(k)).ma
 function personNodes(id) {
   const n = P(id); const { info, doc } = S;
   const lg = lineGrade(doc, info, id); const ct = chainText(info, id);
-  const out = [h('p', { class: 'ft-kick' }, relation(info, id)), h('h2', {}, n.name), h('p', { class: 'ft-sub' }, n.dates ?? '')];
+  const out = [S.fromStory ? h('button', { class: 'ft-back', type: 'button', 'data-act': 'story' }, '← Back to the story') : null, h('p', { class: 'ft-kick' }, relation(info, id)), h('h2', {}, n.name), h('p', { class: 'ft-sub' }, n.dates ?? '')];
   if (ct && info.direct.has(id) && stepsTo(info, id).length > 2) out.push(h('p', { class: 'ft-chain' }, ct));
   out.push(h('div', { class: 'ft-chips' },
     lg ? h('span', { class: `ft-chip ${lg}` }, LINE_LABEL[lg]) : h('span', { class: 'ft-chip soft' }, 'Side branch, not your direct line'),
@@ -552,6 +590,7 @@ function personNodes(id) {
   const acts = [];
   if (n.parents?.length && info.direct.has(id)) acts.push(h('button', { class: 'ft-btn', type: 'button', 'data-act': 'par' }, S.opened.has(id) ? 'Hide parents' : 'Show parents'));
   if (n.siblings?.length) acts.push(h('button', { class: 'ft-btn', type: 'button', 'data-act': 'kin' }, S.kin.has(id) ? 'Hide brothers and sisters' : `Show brothers and sisters (${n.siblings.length})`));
+  if (!S.fromStory && chapterOf(doc.story, id) >= 0) acts.push(h('button', { class: 'ft-btn', type: 'button', 'data-act': 'chapter' }, 'Read their chapter'));
   if (acts.length) out.push(h('div', { class: 'ft-acts' }, acts));
   if (n.life) out.push(...sec('Their life', h('p', { class: 'ft-life' }, n.life)));
   if (n.events?.length) {
@@ -614,7 +653,7 @@ function flagBox(id) {
 function showPerson(id, keepScroll) {
   S.panelMode = 'person';
   const top = dom.pbody.scrollTop;
-  dom.pbody.replaceChildren(...personNodes(id));
+  dom.pbody.replaceChildren(...personNodes(id).filter(Boolean));
   dom.pbody.scrollTop = keepScroll ? top : 0;
 }
 // '2026-12-22' or '22 Dec 2026' as '22 Dec'; anything else as written.
@@ -716,7 +755,9 @@ function onPanelClick(e) {
   // On a phone, the sheet drops to half so the person can be seen on the tree.
   if (g) { reveal(g.dataset.go); if (!wide() && S.sheet === 'full') setSheet('half'); return; }
   const a = e.target.closest('[data-act]');
-  if (a) { if (a.dataset.act === 'par') toggleParents(S.sel); else toggleKin(S.sel); }
+  if (a?.dataset.act === 'story') openStory();
+  else if (a?.dataset.act === 'chapter') openStory(chapterOf(S.doc.story, S.sel));
+  else if (a) { if (a.dataset.act === 'par') toggleParents(S.sel); else toggleKin(S.sel); }
 }
 
 // --- The sheet on a phone ----------------------------------------------------------------------------
@@ -844,6 +885,10 @@ function wireGestures(stage) {
 
 // --- Keyboard ------------------------------------------------------------------------------------
 function onKey(e) {
+  if (S.storyOn) {
+    if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); closeStory(); dom.storyBtn.focus(); }
+    return;
+  }
   const inInput = e.target.closest?.('input,textarea');
   if (e.key === '/' && !inInput) { e.preventDefault(); dom.q.focus(); return; }
   if (inInput) return;

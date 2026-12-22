@@ -14,6 +14,9 @@
 //   Essay: { id, title, body: [paragraph] }   Context: { year: 1842, text } (what the country was doing)
 //   research?: { open: [{ q?: question, text, people?: [id], next? }], recent: [{ t?: title, text, date?, people?: [id] }] }
 //     the questions still open and what would answer each, and the latest finds, newest first
+//   story?: the line told as one illustrated page (its shape is in js/family-story.js)
+
+import { storyProblem, tidyStory } from './family-story.js';
 
 export const FAMILY_PATH = 'family/tree.json';
 export const FAMILY_KEY = 'dash_family';
@@ -63,13 +66,13 @@ export function familyProblem(doc) {
       if (!obj(x) || !str(x.text) || (x.t != null && !str(x.t)) || (x.date != null && !str(x.date)) || !strs(x.people)) return `recent find ${i + 1} needs text, and any title (t), date or people as text`;
     }
   }
-  return null;
+  return storyProblem(doc.story, doc.people);
 }
 
 // The small faults a long research session can leave (a sibling or a research question naming
-// someone who was renamed or removed, an event with no grade), mended in a copy so one slip never
-// hides the whole tree: names that point at no one are dropped, and an ungraded event stays
-// ungraded. Returns { doc, fixes: [what was mended, in words] }; `doc` is the original when nothing was.
+// someone who was renamed or removed, an event with no grade, a story the app
+// can't draw), mended in a copy so one slip never hides the whole tree: names that point at no one
+// are dropped, an ungraded event stays ungraded, and a broken story is left out. Returns { doc, fixes: [what was mended, in words] }; `doc` is the original when nothing was.
 export function tidyFamily(doc) {
   if (!obj(doc) || !obj(doc.people)) return { doc, fixes: [] };
   const fixes = [];
@@ -96,7 +99,9 @@ export function tidyFamily(doc) {
     const recent = Array.isArray(research.recent) ? research.recent.map((x, i) => (obj(x) && Array.isArray(x.people) ? { ...x, people: known(x.people, `recent find ${i + 1}`) } : x)) : research.recent;
     research = { ...research, open, recent };
   }
-  return fixes.length ? { doc: { ...doc, people, research }, fixes } : { doc, fixes };
+  const { story, fixes: storyFixes } = tidyStory(doc.story, doc.people);
+  fixes.push(...storyFixes);
+  return fixes.length ? { doc: { ...doc, people, research, story }, fixes } : { doc, fixes };
 }
 
 // Sound once its small faults are mended: what the app accepts from the sync repo.

@@ -55,6 +55,7 @@ export function familyLines(doc, words = '') {
     `Family tree, updated ${String(doc.updated ?? '').slice(0, 10) || 'unknown'}: ${c.people} people, ${c.generations} generations above ${doc.people[doc.root].name}, ${c.events} timeline events`,
     `  ${Object.entries(c.status).map(([s, n]) => `${s} ${n}`).join(' · ')}`,
     `Essays: ${(doc.essays ?? []).map((e) => e.title).join(' · ') || 'none'}`,
+    ...(doc.story ? [`Story: ${doc.story.title} (${doc.story.chapters.length} chapters)`] : []),
     ...(doc.research?.open?.length ? ['Still open (the Research panel):', ...doc.research.open.map((q, i) => `  ${i + 1}. ${[q.q, q.text].filter(Boolean).join(' ')}${q.next ? ` Next: ${q.next}` : ''}`)] : []),
     ...(doc.research?.recent?.length ? [`Latest find${doc.research.recent[0].date ? ` (${doc.research.recent[0].date})` : ''}: ${[doc.research.recent[0].t, doc.research.recent[0].text].filter(Boolean).join('. ')}`] : []),
     'Name someone (`family <words>` or `family <id>`) for everything on them.',
