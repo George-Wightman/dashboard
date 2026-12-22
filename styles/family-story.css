@@ -1,0 +1,197 @@
+/* The line's story (js/ui/family-story.js): a page over the family tree that runs from a field, down
+   into the pit with the chapters told underground, and back up. Its classes all start fs-, and its
+   sizes follow the page's own width (it sits in a window), not the screen's. */
+.fs {
+  --fs-sky: #CBE0E8; --fs-field: #EDF3E0; --fs-field2: #DDE8C8; --fs-grass: #5C8A3A; --fs-earth: #6B4F38; --fs-clay: #4A382B; --fs-coal: #191B1F; --fs-coal2: #26292F;
+  --fs-ink: #17231A; --fs-soft: #4B5A4C; --fs-rule: #BFCDAA; --fs-card: #FBFDF6; --fs-brick: #B63A1B; --fs-line: #D9532E; --fs-alt: #2B2E35;
+  position: absolute; inset: 0; z-index: 46; overflow: hidden auto; overscroll-behavior: contain; container: fs / inline-size;
+  border-radius: 12px; background: var(--fs-field); color: var(--fs-ink); font-size: 17px; line-height: 1.6;
+}
+:root[data-theme="night"] .fs {
+  --fs-sky: #1B2C36; --fs-field: #17211A; --fs-field2: #202E23; --fs-coal: #0A0B0D; --fs-coal2: #17191D;
+  --fs-ink: #E8EEE2; --fs-soft: #A9B7A6; --fs-rule: #3A4A3B; --fs-card: #1C281F; --fs-brick: #F0805C; --fs-alt: #8D95A3;
+}
+.fs-below { --fs-field: var(--fs-coal); --fs-field2: var(--fs-coal2); --fs-ink: #EDEFF2; --fs-soft: #B4B9C2; --fs-rule: #3E434C; --fs-brick: #F0805C; }
+.fs, .fs *, .fs ::before, .fs ::after { box-sizing: border-box; min-width: 0; }
+.fs :is(h2, h3, h4) { font-family: var(--display); line-height: 1.08; margin: 0; color: var(--fs-ink); text-wrap: balance; letter-spacing: -.015em; text-transform: none; }
+.fs p { margin: 0 0 14px; max-width: 62ch; color: inherit; }
+.fs :focus-visible { outline: 3px solid var(--fs-brick); outline-offset: 2px; }
+.fs-ch:focus { outline: none; }
+.fs-in { max-width: 1240px; margin: 0 auto; padding-inline: 28px; }
+.fs .fs-name { display: inline; font: inherit; color: inherit; background: none; border: 0; padding: 0; margin: 0; min-height: 0; text-align: inherit; cursor: pointer;
+  text-decoration: underline; text-decoration-color: color-mix(in srgb, var(--fs-brick) 60%, transparent); text-decoration-thickness: 1.5px; text-underline-offset: 3px; }
+.fs .fs-name:hover { color: var(--fs-brick); text-decoration-color: currentColor; }
+
+/* The bar: back to the tree, and where you are in the eight or so chapters. */
+.fs-bar { position: sticky; top: 0; z-index: 5; background: var(--fs-card); border-bottom: 1px solid var(--fs-rule); }
+.fs-bar .fs-in { display: flex; gap: 20px; align-items: stretch; }
+.fs .fs-back { flex: none; border: 0; background: none; padding: 0; min-height: 48px; color: var(--fs-brick); font-weight: 600; font-size: 14.5px; cursor: pointer; white-space: nowrap; }
+.fs-segs { flex: 1; display: flex; gap: 4px; }
+.fs .fs-seg { flex: 1; display: flex; flex-direction: column; gap: 6px; padding: 10px 0 8px; border: 0; background: none; color: var(--fs-soft); font-size: 13px; font-weight: 500; line-height: 1.2; text-align: left; cursor: pointer; }
+.fs-seg::before { content: ""; width: 100%; height: 5px; background: var(--fs-rule); border-radius: 2px; }
+.fs-seg span { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fs-seg.past::before { background: var(--fs-soft); }
+.fs .fs-seg.on { color: var(--fs-ink); font-weight: 700; }
+.fs-seg.on::before { background: var(--fs-brick); }
+.fs .fs-seg:hover { color: var(--fs-ink); }
+
+/* The opening, and what each of them did for a living. */
+.fs-top { background: var(--fs-sky); }
+.fs-top > .fs-in { padding-top: 40px; }
+.fs-top h2 { font-size: clamp(38px, 6.4cqw, 72px); font-weight: 750; letter-spacing: -.025em; line-height: 1; }
+.fs-top > .fs-in > p { font-size: 19px; line-height: 1.5; margin: 18px 0 30px; max-width: 58ch; }
+.fs .fs-fig-t { font-size: 19px; font-weight: 650; letter-spacing: 0; line-height: 1.25; margin-bottom: 14px; }
+.fs-work { display: block; width: 100%; }
+.fs-work text { font-size: 13.5px; fill: var(--fs-ink); }
+.fs-work .fs-n { font-weight: 700; }
+.fs-work .fs-y { font-family: var(--display); font-weight: 700; font-size: 15px; }
+.fs-work .fs-lane { fill: var(--fs-soft); }
+.fs-work text.under { fill: #EDEFF2; }
+.fs-work .fs-lane.under { fill: #B4B9C2; }
+.fs-line { fill: none; stroke: var(--fs-line); stroke-width: 5; stroke-linecap: round; stroke-linejoin: round; }
+.fs-line.unsure { stroke-dasharray: 1 11; }
+.fs-work circle { fill: var(--fs-line); }
+.fs-hit { fill: transparent; }
+.fs-job { cursor: pointer; }
+.fs-job:hover .fs-hit, .fs-job:focus-visible .fs-hit { fill: color-mix(in srgb, var(--fs-line) 16%, transparent); }
+.fs .fs-job:focus-visible { outline: none; }
+.fs-job:focus-visible .fs-hit { stroke: var(--fs-line); stroke-width: 2; }
+.fs-under { fill: var(--fs-coal); }
+.fs-earth { fill: var(--fs-earth); }
+.fs-clay { fill: var(--fs-clay); }
+.fs-grass { fill: var(--fs-grass); }
+.fs-work-note { background: var(--fs-coal); color: #C6CAD1; }
+.fs-work-note p { margin: 0; padding: 4px 0 30px; font-size: 15px; line-height: 1.5; max-width: 74ch; }
+
+/* A chapter: the account, its drawing, and the country's events with their ages. */
+.fs-ch { background: var(--fs-field); color: var(--fs-ink); padding-top: 64px; }
+.fs-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.05fr); gap: 28px 72px; align-items: start; }
+.fs p.fs-years { font-family: var(--display); font-weight: 700; font-size: 20px; line-height: 1.25; color: var(--fs-brick); margin: 0 0 10px; }
+.fs-text h3 { font-size: clamp(29px, 3.7cqw, 46px); font-weight: 700; margin-bottom: 22px; }
+.fs-fig { margin: 0; }
+.fs figcaption { font-size: 14px; line-height: 1.5; color: var(--fs-soft); margin-top: 16px; max-width: 62ch; }
+.fs details { font-size: 14.5px; color: var(--fs-soft); line-height: 1.5; margin: 0; padding: 0; border: 0; background: none; }
+.fs summary { cursor: pointer; padding: 8px 0; font-weight: 600; width: fit-content; }
+.fs details ul { margin: 0 0 8px; padding-left: 18px; }
+.fs-then { margin-top: 52px; background: var(--fs-field2); padding: 28px 0 32px; }
+.fs-then .fs-fig-t { margin-bottom: 20px; }
+.fs-evs { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 26px 48px; }
+.fs-ev-y { font-family: var(--display); font-weight: 700; font-size: 27px; line-height: 1; }
+.fs-evs p { margin: 8px 0 12px; font-size: 16px; line-height: 1.45; }
+.fs-ages { display: flex; flex-wrap: wrap; gap: 4px 18px; font-size: 15px; margin: 0; padding: 0; list-style: none; }
+.fs-ages b { font-family: var(--display); font-size: 18px; white-space: nowrap; }
+.fs-strata { display: block; width: 100%; height: 150px; margin-bottom: -1px; background: var(--fs-field); }
+.fs-strata.up { transform: scaleY(-1); margin: -1px 0 0; }
+
+/* The figures. */
+.fs-map { width: 100%; display: block; border-radius: 12px; background: color-mix(in srgb, var(--fs-field2) 55%, var(--fs-field)); }
+.fs-map text { font-weight: 600; font-size: 14px; fill: var(--fs-ink); }
+.fs-map .fs-dim { font-weight: 400; font-size: 13px; fill: var(--fs-soft); }
+.fs-beyond { fill: var(--fs-field2); }
+.fs-border { fill: none; stroke: var(--fs-rule); stroke-width: 3; stroke-dasharray: 3 7; }
+.fs-ring { fill: none; stroke: var(--fs-rule); stroke-width: 1.5; }
+.fs-map text.fs-ring-l { font-size: 12px; paint-order: stroke; stroke: color-mix(in srgb, var(--fs-field2) 55%, var(--fs-field)); stroke-width: 7px; }
+.fs-dot { fill: var(--fs-ink); }
+.fs-dot.home { fill: var(--fs-brick); }
+.fs-arrow { fill: none; stroke: var(--fs-ink); stroke-width: 2.5; }
+.fs-table { width: 100%; border-collapse: collapse; font-size: 15.5px; line-height: 1.35; }
+.fs-table :is(th, td) { text-align: left; padding: 8px 14px 8px 0; border: 0; border-bottom: 1px solid var(--fs-rule); font-weight: 400; vertical-align: baseline; }
+.fs-table :is(th, td):first-child { padding-left: 10px; }
+.fs-table :is(th, td):last-child { text-align: right; padding-right: 10px; white-space: nowrap; }
+.fs-table :is(th, td):nth-child(2) { white-space: nowrap; }
+.fs-table thead th { color: var(--fs-soft); font-size: 13.5px; }
+.fs-table tbody th { font-weight: 650; }
+.fs-table .line :is(th, td) { background: var(--fs-field2); font-weight: 650; }
+.fs-table .line th { color: var(--fs-brick); }
+.fs-steps { list-style: none; margin: 0; padding: 0; }
+.fs-steps li { position: relative; padding: 0 0 24px 36px; font-size: 16px; line-height: 1.5; }
+.fs-steps li::before { content: ""; position: absolute; left: 3px; top: 4px; width: 15px; height: 15px; border-radius: 50%; background: var(--fs-brick); border: 3px solid var(--fs-brick); }
+.fs-steps li.open::before { background: var(--fs-field); }
+.fs-steps li::after { content: ""; position: absolute; left: 9px; top: 22px; bottom: -1px; border-left: 3px solid var(--fs-brick); }
+.fs-steps li.dashed::after { border-left-style: dashed; }
+.fs-steps li:last-child { padding-bottom: 0; }
+.fs-steps li:last-child::after { display: none; }
+.fs-steps li > b { display: block; font-family: var(--display); font-size: 17px; line-height: 1.35; }
+.fs-houses { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: 10px 8px; margin-bottom: 24px; }
+.fs-houses svg { width: 100%; display: block; fill: var(--fs-rule); }
+.fs-houses svg.on { fill: var(--fs-brick); }
+.fs-groups { display: grid; grid-template-columns: 1fr 1fr; gap: 24px; }
+.fs-groups > div { border-top: 4px solid var(--fs-brick); padding-top: 10px; }
+.fs-groups > .dashed { border-top-style: dashed; }
+.fs-groups h4 { font-size: 17px; font-weight: 650; line-height: 1.25; letter-spacing: 0; margin-bottom: 8px; }
+.fs-groups ul { list-style: none; margin: 0; padding: 0; font-size: 15.5px; line-height: 1.45; }
+.fs-groups li { padding: 3px 0; }
+.fs-groups .line { font-weight: 700; }
+.fs-bars { list-style: none; margin: 0; padding: 0; font-size: 14.5px; font-variant-numeric: tabular-nums; }
+.fs-bars li { display: grid; grid-template-columns: 44px minmax(0, 1fr); gap: 10px; align-items: center; padding: 3px 0; }
+.fs-bars div { display: flex; align-items: center; gap: 8px; }
+.fs-bars div::before { content: ""; width: calc((100% - 56px) * var(--v)); height: 20px; background: var(--fs-grass); border-radius: 0 4px 4px 0; }
+.fs-bars .alt div::before { background: var(--fs-alt); }
+.fs-bars .note { display: block; font-weight: 600; padding: 9px 0; color: var(--fs-brick); }
+.fs-grow { display: grid; grid-template-columns: repeat(auto-fit, minmax(0, 1fr)); grid-auto-columns: minmax(0, 1fr); grid-auto-flow: column; gap: 20px; }
+.fs-grow > div { border-top: 4px solid var(--fs-brick); padding-top: 12px; }
+.fs-grow h4 { font-size: 19px; font-weight: 650; line-height: 1.15; margin-bottom: 14px; }
+.fs-grow p { font-size: 15px; line-height: 1.35; margin: 0 0 18px; }
+.fs-grow span { display: block; font-size: 14px; color: var(--fs-soft); }
+.fs-grow p b { display: block; font: 700 24px/1.1 var(--display); margin: 2px 0 4px; }
+.fs-grow p b.later { font-size: 46px; line-height: 1; }
+.fs-couples { display: flex; align-items: stretch; gap: 14px; padding-top: 8px; }
+.fs-sibs { flex: none; display: flex; align-items: center; border: 2.5px solid var(--fs-soft); border-right: 0; border-radius: 14px 0 0 14px; margin: 24px 0; width: 46px; justify-content: center; }
+.fs-sibs.right { border: 2.5px solid var(--fs-soft); border-left: 0; border-radius: 0 14px 14px 0; }
+.fs-sibs span { writing-mode: vertical-rl; transform: rotate(180deg); font-size: 14px; font-weight: 600; white-space: nowrap; }
+.fs-pairs { flex: 1; display: flex; flex-direction: column; justify-content: space-between; gap: 104px; }
+.fs-pair { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 14px; align-items: center; }
+.fs-spouse b { display: block; font-family: var(--display); font-size: 19px; font-weight: 650; line-height: 1.3; }
+.fs-spouse span { font-size: 14px; color: var(--fs-soft); white-space: nowrap; }
+.fs-spouse:last-child { text-align: right; }
+.fs-wed { position: relative; border-top: 4px solid var(--fs-brick); }
+.fs-wed span { position: absolute; left: 0; right: 0; bottom: 8px; text-align: center; font-size: 14px; color: var(--fs-soft); white-space: nowrap; }
+.fs-end { padding: 72px 0 80px; }
+.fs-end h3 { font-size: clamp(27px, 3.2cqw, 38px); font-weight: 700; margin-bottom: 24px; }
+.fs-next { margin: 0; }
+.fs-next dt { font-family: var(--display); font-size: 17px; font-weight: 700; }
+.fs-next dd { margin: 0 0 20px; font-size: 16px; line-height: 1.5; max-width: 62ch; }
+
+/* No room for every name: only the chapter being read is named. */
+@container fs (max-width: 1040px) {
+  .fs-seg span { display: none; }
+  .fs .fs-seg { justify-content: center; }
+  .fs-seg.on { flex: 4; }
+  .fs-seg.on span { display: block; }
+}
+@container fs (max-width: 1000px) { .fs-grid { column-gap: 44px; } .fs-evs { column-gap: 32px; } }
+@container fs (max-width: 819px) {
+  .fs-in { padding-inline: 20px; }
+  .fs-grid { grid-template-columns: minmax(0, 1fr); gap: 34px; }
+  .fs-evs { grid-template-columns: minmax(0, 1fr); gap: 26px; }
+  .fs-ch { padding-top: 48px; }
+  .fs-then { margin-top: 38px; }
+  .fs-strata { height: 100px; }
+  .fs-top > .fs-in { padding-top: 30px; }
+  .fs-top > .fs-in > p { font-size: 18px; margin: 14px 0 24px; }
+  .fs-work text { font-size: 15px; }
+  .fs-work .fs-lane { font-size: 13.5px; }
+  .fs-bar .fs-in { gap: 14px; }
+  .fs-end { padding: 52px 0 64px; }
+}
+@container fs (max-width: 600px) {
+  .fs .fs-back { max-width: 76px; white-space: normal; text-align: left; line-height: 1.2; }
+  .fs-map text { font-size: 19px; }
+  .fs-map .fs-dim { font-size: 17px; }
+  .fs-map text.fs-ring-l { font-size: 16px; }
+  .fs-grow h4 { min-height: 2.3em; font-size: 18px; }
+  .fs-work-note p { padding-top: 16px; }
+  .fs-table { font-size: 14.5px; }
+  .fs-table :is(th, td) { padding-right: 9px; }
+  .fs-table :is(th, td):first-child { padding-left: 6px; }
+  .fs-houses { gap: 7px 5px; }
+  .fs-groups { gap: 16px; }
+  .fs-couples { gap: 8px; }
+  .fs-sibs { width: 28px; }
+  .fs-spouse b { font-size: 16.5px; }
+  .fs-spouse span, .fs-wed span { font-size: 13px; }
+  .fs-pair { gap: 8px; }
+}
+@media (max-width: 759px) { .fs { border-radius: 10px 10px 0 0; } .fs-end { padding-bottom: calc(64px + env(safe-area-inset-bottom)); } }
+/* A phone turned sideways: the window's ✕ sits over the end of the bar. */
+@media (min-width: 760px) and (max-height: 559px) { .fs { border-radius: 8px; } .fs-bar .fs-in { padding-right: 52px; } .fs .fs-back { min-height: 40px; } }

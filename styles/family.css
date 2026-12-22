@@ -194,6 +194,11 @@
 .ft-recent li:last-child { border-bottom: 0; }
 .ft-date { flex: 0 0 48px; color: var(--ft-soft); font-size: 12.5px; font-variant-numeric: tabular-nums; padding-top: 1px; }
 .ft:not(.wide) .ft-count { display: none; }
+/* On a phone the search has a line to itself, and the buttons share the next. */
+.ft:not(.wide) .ft-bar { flex-wrap: wrap; }
+.ft:not(.wide) .ft-search { flex-basis: 100%; max-width: none; }
+.ft:not(.wide) .ft-more { flex: 1; margin-left: 0; }
+.ft:not(.wide) .ft-more > .ft-btn { flex: 1 1 auto; padding-inline: 6px; }
 
 /* A phone turned sideways (wide but short): the tree is the whole screen. The sheet loses its frame
    and heading (the ✕ sits at the end of the search row), the bar tightens, the legend goes (the
