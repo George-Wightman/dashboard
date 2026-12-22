@@ -6,12 +6,15 @@
 import { h } from './dom.js';
 import { svg } from './svg.js';
 import { storyText } from '../family-story.js';
+import { citedIn } from '../cites.js';
+import { citedText, references } from './cites.js';
 
 const reduce = () => typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 // --- Words --------------------------------------------------------------------------------------------
 const nameLink = (label, id) => (id ? h('button', { class: 'fs-name', type: 'button', 'data-person': id }, label) : label);
-const words = (s) => storyText(s ?? '').map((x) => (typeof x === 'string' ? x : nameLink(x.label, x.id)));
+let sources = {}; // the tree's, while a story is being drawn
+const words = (s) => citedText(s, sources, (t) => storyText(t).map((x) => (typeof x === 'string' ? x : nameLink(x.label, x.id))));
 const paras = (list) => list.map((t) => h('p', {}, words(t)));
 
 // --- Figures ------------------------------------------------------------------------------------------
@@ -39,7 +42,7 @@ const FIGURES = {
     svg('svg', { viewBox: '0 0 24 22', class: f.marked.includes(i) ? 'on' : '' }, svg('path', { d: 'M12 0 24 9V22H15V14H9V22H0V9z' })))), groups(f.groups)],
   bars(f) {
     const max = Math.max(1, ...f.rows.map((r) => r.value ?? 0));
-    return h('ul', { class: 'fs-bars' }, f.rows.map((r) => (r.note ? h('li', { class: 'note' }, r.note)
+    return h('ul', { class: 'fs-bars' }, f.rows.map((r) => (r.note ? h('li', { class: 'note' }, words(r.note))
       : h('li', { class: r.alt ? 'alt' : '' }, h('span', {}, r.label), h('div', { style: `--v:${r.value / max}` }, r.value.toLocaleString('en-GB'))))));
   },
   ages: (f) => h('div', { class: 'fs-grow' }, f.people.map((p) => h('div', {}, h('h4', {}, nameLink(p.name, p.id)),
@@ -109,12 +112,13 @@ const strata = (up) => svg('svg', { class: `fs-strata${up ? ' up' : ''}`, viewBo
   svg('path', { class: 'fs-under', d: 'M0 134Q340 120 640 132T1200 126V150H0z' }));
 
 // `person(id)` opens someone on the tree; `back()` leaves the page. Returns { el, go(chapter), stop() }.
-export function renderStory(story, { person, back }) {
+export function renderStory(story, { person, back, sources: from = {} }) {
+  sources = from;
   const { chapters } = story;
   const secs = chapters.map((c) => h('section', { class: `fs-ch${c.below ? ' fs-below' : ''}`, tabindex: '-1', 'aria-label': `${c.years}: ${c.title}` },
     h('div', { class: 'fs-in fs-grid' },
       h('div', { class: 'fs-text' }, h('p', { class: 'fs-years' }, c.years), h('h3', {}, c.title), paras(c.body),
-        c.sources?.length ? h('details', {}, h('summary', {}, 'Records used'), h('ul', {}, c.sources.map((s) => h('li', {}, s)))) : null),
+        references(citedIn(c), sources) ?? (c.sources?.length ? h('details', {}, h('summary', {}, 'Records used'), h('ul', {}, c.sources.map((s) => h('li', {}, s)))) : null)),
       c.figure ? figure(c.figure) : null),
     c.then?.length ? h('div', { class: 'fs-then' }, h('div', { class: 'fs-in' }, h('h4', { class: 'fs-fig-t' }, 'What was happening, and how old they were'),
       h('div', { class: 'fs-evs' }, c.then.map((e) => h('div', {}, h('div', { class: 'fs-ev-y' }, e.year), h('p', {}, words(e.text)),
@@ -134,13 +138,16 @@ export function renderStory(story, { person, back }) {
   });
   if (chapters.at(-1).below) body.push(strata(true));
 
+  const ending = citedIn([story.intro, story.work, story.joints, story.next]).filter((id) => sources[id]);
   const el = h('div', { class: 'fs', role: 'region', 'aria-label': story.title }, bar,
     h('header', { class: 'fs-top' }, h('div', { class: 'fs-in' }, h('h2', {}, story.title), story.intro ? h('p', {}, words(story.intro)) : null, work ? h('h4', { class: 'fs-fig-t' }, story.work.title) : null), work,
       story.work?.note ? h('div', { class: 'fs-work-note' }, h('div', { class: 'fs-in' }, h('p', {}, words(story.work.note)))) : null),
     body,
     story.joints || story.next ? h('section', { class: 'fs-end' }, h('div', { class: 'fs-in fs-grid' },
       story.joints ? h('div', {}, h('h3', {}, story.joints.title), steps(story.joints.steps)) : null,
-      story.next ? h('div', {}, h('h3', {}, story.next.title), h('dl', { class: 'fs-next' }, story.next.items.map((x) => [h('dt', {}, words(x.title)), h('dd', {}, words(x.text))]))) : null)) : null);
+      story.next ? h('div', {}, h('h3', {}, story.next.title), h('dl', { class: 'fs-next' }, story.next.items.map((x) => [h('dt', {}, words(x.title)), h('dd', {}, words(x.text))]))) : null)) : null,
+    // What the opening and the ending cite: the chapters list their own.
+    ending.length ? h('div', { class: 'fs-refs' }, h('div', { class: 'fs-in' }, references(ending, sources))) : null);
 
   el.addEventListener('click', (e) => { const b = e.target.closest('[data-person]'); if (b) person(b.dataset.person); });
   const mark = () => {

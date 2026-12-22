@@ -70,6 +70,14 @@
 .fs-text h3 { font-size: clamp(29px, 3.7cqw, 46px); font-weight: 700; margin-bottom: 22px; }
 .fs-fig { margin: 0; }
 .fs figcaption { font-size: 14px; line-height: 1.5; color: var(--fs-soft); margin-top: 16px; max-width: 62ch; }
+/* Citations: smaller than the account, linked to where each source can be read. */
+.fs .cite { font-family: var(--dl-text, inherit); font-weight: 400; font-size: .8em; color: var(--fs-soft); }
+.fs :is(.cite, .refs) a { color: inherit; text-decoration: underline; text-decoration-color: color-mix(in srgb, var(--fs-brick) 60%, transparent); text-underline-offset: 2px; }
+.fs :is(.cite, .refs) a:hover { color: var(--fs-brick); }
+.fs-work-note .cite { color: inherit; }
+.fs .refs ul { list-style: none; padding: 0; }
+.fs .refs li { margin: 0 0 8px; padding-left: 18px; text-indent: -18px; max-width: 74ch; overflow-wrap: anywhere; }
+.fs-refs { padding: 0 0 48px; }
 .fs details { font-size: 14.5px; color: var(--fs-soft); line-height: 1.5; margin: 0; padding: 0; border: 0; background: none; }
 .fs summary { cursor: pointer; padding: 8px 0; font-weight: 600; width: fit-content; }
 .fs details ul { margin: 0 0 8px; padding-left: 18px; }
