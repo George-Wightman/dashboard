@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { familyProblem, validFamily, ancestors, parentsOf, childrenOf, findPeople, familyCounts, generationName } from '../js/family.js';
+import { familyProblem, validFamily, tidyFamily, ancestors, parentsOf, childrenOf, findPeople, familyCounts, generationName } from '../js/family.js';
 import { readFamily, writeFamily, familyLines } from '../claude/family.js';
 
 // Invented people: Ada, her parents Ben and Cora, Ben's sister Dot, and Ben's parents Eli and Fay.
@@ -40,7 +40,10 @@ test('a sound tree passes; each fault is named', () => {
   assert.match(t((d) => { d.people.ben.link = { grade: 'x' }; }), /link/);
   assert.equal(t((d) => { d.research = { open: [{ text: 'Who was Eli\'s father?', people: ['eli'], next: 'The 1921 census' }], recent: [{ date: '2026-12-20', text: 'Found Fay' }] }; }), null);
   assert.match(t((d) => { d.research = { open: [{ text: 'x', people: ['zed'] }] }; }), /open question 1 names "zed"/);
-  assert.match(t((d) => { d.research = { recent: [{ date: '20 Dec', text: 'x' }] }; }), /recent find 1/);
+  assert.equal(t((d) => { d.research = { open: [{ q: 'Who?', text: 'Why it matters' }], recent: [{ t: 'Found', date: '20 Dec 2026', text: 'x' }] }; }), null);
+  assert.match(t((d) => { d.research = { recent: [{ t: 3, text: 'x' }] }; }), /recent find 1/);
+  // An event with no grade is fine; a made-up grade isn't.
+  assert.equal(t((d) => { delete d.people.ben.events[0].conf; }), null);
   assert.equal(validFamily(null), false);
 });
 
@@ -59,8 +62,12 @@ test('family-write saves a sound tree, refuses a bad one, and family reads it', 
   const f = fakeFiles();
   assert.match(familyLines(await readFamily(f)).join('\n'), /no family tree yet/);
   assert.match(await writeFamily(f, JSON.stringify(tree())), /6 people, 1 events, 2 generations \(new\)/);
-  const bad = tree(); bad.people.ada.parents = ['ghost'];
-  await assert.rejects(writeFamily(f, JSON.stringify(bad)), /"ghost".*Nothing was saved/);
+  const bad = tree(); bad.people.ada.name = '';
+  await assert.rejects(writeFamily(f, JSON.stringify(bad)), /ada has no name.*Nothing was saved/);
+  const slip = tree(); slip.people.ben.siblings = ['dot', 'ghost'];
+  assert.match(await writeFamily(f, JSON.stringify(slip)), /the app will skip these.*"ghost"/s);
+  assert.match(familyLines(await readFamily(f)).join('\n'), /small faults.*"ghost"/);
+  await writeFamily(f, JSON.stringify(tree()));
   await assert.rejects(writeFamily(f, 'nope'), /needs a JSON file/);
   const doc = await readFamily(f);
   assert.match(familyLines(doc).join('\n'), /6 people, 2 generations above Ada Example, 1 timeline events/);
@@ -109,4 +116,45 @@ test('the chart: parents above their child, siblings beside, nothing hidden draw
   // No card overlaps another on its row.
   const row = Object.values(T).filter((t) => t.kind === 'n' && t.y === T['n:ben'].y).sort((a, b) => a.x - b.x);
   for (let i = 1; i < row.length; i++) assert.ok(row[i].x >= row[i - 1].x + (row[i - 1].sib ? CARD.SW : CARD.NW));
+});
+
+test('small faults are mended in a copy, so one slip never hides the tree', () => {
+  const d = tree();
+  d.people.ben.siblings = ['dot', 'gone'];
+  d.people.ben.events[0].conf = 'sure';
+  d.research = { open: [{ q: 'Who?', text: 'x', people: ['eli', 'renamed'] }], recent: [{ text: 'y', people: ['nobody'] }] };
+  assert.match(familyProblem(d), /"gone"/);
+  const { doc, fixes } = tidyFamily(d);
+  assert.equal(fixes.length, 4);
+  assert.equal(familyProblem(doc), null);
+  assert.deepEqual(doc.people.ben.siblings, ['dot']);
+  assert.equal(doc.people.ben.events[0].conf, undefined);
+  assert.deepEqual(doc.research.open[0].people, ['eli']);
+  assert.ok(validFamily(d));
+  assert.deepEqual(d.people.ben.siblings, ['dot', 'gone'], 'the original is untouched');
+  const sound = tree();
+  assert.equal(tidyFamily(sound).doc, sound);
+  // A missing root or a person with no name can't be mended.
+  assert.equal(validFamily({ ...tree(), root: 'zed' }), false);
+});
+
+import { familyStats } from '../js/family.js';
+
+test('stats: counts, grades, generations and where the record stops', () => {
+  const doc = tree();
+  doc.people.ada.link = { grade: 'certain', why: 'Known.' };
+  const s = familyStats(doc);
+  assert.equal(s.people, 6);
+  assert.equal(s.direct, 4);
+  assert.equal(s.relatives, 1);
+  assert.equal(s.generations, 2);
+  assert.equal(s.eventCount, 1);
+  assert.deepEqual(s.joints, { certain: 1, confirmed: 1, probable: 0, possible: 0, open: 0, ungraded: 0 });
+  assert.deepEqual(s.line, { certain: 2, confirmed: 2, probable: 0, possible: 0, open: 0 });
+  assert.deepEqual(s.byGen.map((r) => [r.g, r.found, r.slots]), [[1, 2, 2], [2, 2, 4]]);
+  // Cora has no parents, Eli and Fay neither: three line ends, nearest first.
+  assert.deepEqual(s.ends.map((e) => [e.id, e.gen, e.found]), [['cora', 1, 0], ['eli', 2, 0], ['fay', 2, 0]]);
+  assert.deepEqual(s.gaps.events, ['cora', 'eli', 'fay']);
+  assert.equal(s.lineGen, 2);
+  assert.deepEqual(s.lines.map((l) => [l.id, l.above, l.back]), [['eli', 0, 2], ['fay', 0, 2]]);
 });

@@ -11,7 +11,7 @@
 
 import { h, grow } from './dom.js';
 import {
-  CARD, RANK, lineInfo, lineGrade, weakestJoint, jointGrade, spineOf, stepsTo, relation, chainText, genLabel, layoutTree,
+  CARD, RANK, tidyFamily, lineInfo, lineGrade, weakestJoint, jointGrade, spineOf, stepsTo, relation, chainText, genLabel, layoutTree, familyStats, GRADES,
 } from '../family.js';
 import { clockLabel } from '../calendar.js';
 
@@ -62,13 +62,23 @@ export function renderFamilyBig(ctx) {
   if (!doc) return h('p', { class: 'muted' }, 'The tree isn\'t on this device yet. It comes down with the next sync.');
   S.ctx = ctx;
   if (!dom) build();
-  if (S.doc !== doc) useTree(doc);
+  if (S.raw !== doc) { S.raw = doc; useTree(tidyFamily(doc).doc); }
   if (dom.pbody.isConnected) S.panelScroll = dom.pbody.scrollTop;
+  // Opening the view (rather than a repaint while it's open) always frames the tree afresh: a camera
+  // kept from last time points at empty space once the tree has grown, or the phone has turned.
+  const fresh = !document.getElementById('widget-sheet')?.open;
+  if (fresh) S.refit = true;
+  // The sheet takes a few frames to reach its size as it opens; framing the tree before then put it
+  // far off-centre, so wait until the canvas has measured the same on two frames running.
+  let last = -1;
   const whenSized = (tries) => requestAnimationFrame(() => {
     if (!S.root.isConnected) return;
-    // The sheet sizes itself a frame or two after it opens; a camera placed before that is off-screen.
-    if (!S.started && dom.stage.clientHeight < 80 && tries < 30) { whenSized(tries + 1); return; }
+    const size = dom.stage.clientWidth * 10000 + dom.stage.clientHeight;
+    const settled = dom.stage.clientHeight >= 80 && size === last;
+    last = size;
+    if (!settled && (!S.started || S.refit) && tries < 40) { whenSized(tries + 1); return; }
     if (!S.started) start();
+    if (S.refit) { S.refit = false; S.camA = null; S.momentum = null; Object.assign(S.cam, fitCam(false)); applyCam(); }
     dom.pbody.scrollTop = S.panelScroll;
   });
   whenSized(0);
@@ -88,7 +98,7 @@ function useTree(doc) {
   if (!doc.people[S.sel]) S.sel = doc.root;
   const open = doc.research?.open?.length ?? 0;
   dom.researchBtn.replaceChildren('Research', open ? h('span', { class: 'ft-count' }, ` · ${open} open`) : '');
-  if (S.started) { render({ instant: true }); if (S.panelMode === 'research') showResearch(true); else showPerson(S.sel, true); }
+  if (S.started) { render({ instant: true }); if (S.panelMode === 'research') showResearch(true); else if (S.panelMode === 'stats') showStats(true); else showPerson(S.sel, true); }
 }
 
 function defaultOpen(doc) {
@@ -106,13 +116,13 @@ function restoreView() {
   let saved = null;
   try { saved = JSON.parse(localStorage.getItem(VIEW_KEY)); } catch { /* none */ }
   if (saved?.o) {
-    S.opened = new Set(saved.o); S.kin = new Set(saved.k ?? []); S.sel = saved.sel; S.savedCam = saved.cam;
+    S.opened = new Set(saved.o); S.kin = new Set(saved.k ?? []); S.sel = saved.sel;
   } else {
     S.opened = defaultOpen(S.doc); S.kin = new Set(); S.sel = S.doc.root;
   }
 }
 function save() {
-  try { localStorage.setItem(VIEW_KEY, JSON.stringify({ o: [...S.opened], k: [...S.kin], sel: S.sel, cam: { ...S.cam } })); } catch { /* full: not kept */ }
+  try { localStorage.setItem(VIEW_KEY, JSON.stringify({ o: [...S.opened], k: [...S.kin], sel: S.sel })); } catch { /* full: not kept */ }
 }
 let saveT = 0;
 const saveSoon = () => { clearTimeout(saveT); saveT = setTimeout(save, 300); };
@@ -122,8 +132,7 @@ function start() {
   render({ instant: true });
   if (!S.LAY.T[`n:${S.sel}`]) S.sel = S.doc.root;
   refreshSel(); showPerson(S.sel);
-  if (S.savedCam && typeof S.savedCam.s === 'number') Object.assign(S.cam, S.savedCam);
-  else Object.assign(S.cam, fitCam(false));
+  Object.assign(S.cam, fitCam(false));
   applyCam(); placeEls(); drawWires();
   if (typeof ResizeObserver === 'function') new ResizeObserver(() => { syncWide(); placeGens(); }).observe(S.root);
   syncWide();
@@ -136,6 +145,7 @@ function build() {
   const menu = h('div', { class: 'ft-menu', role: 'menu' });
   const menuBtn = h('button', { class: 'ft-btn', type: 'button', 'aria-expanded': 'false', 'aria-haspopup': 'true' }, 'More ▾');
   const researchBtn = h('button', { class: 'ft-btn ft-research-btn', type: 'button', onclick: () => { closeMenu(); showResearch(); } }, 'Research');
+  const statsBtn = h('button', { class: 'ft-btn', type: 'button', onclick: () => { closeMenu(); showStats(); } }, 'Stats');
   const wires = document.createElementNS(svgNS, 'svg');
   wires.setAttribute('class', 'ft-wires');
   wires.setAttribute('aria-hidden', 'true');
@@ -148,7 +158,7 @@ function build() {
     ctrl('Fit the whole tree', '⤢', () => flyTo(fitCam(true))),
     ctrl('Back to you', '◎', goHome));
   const legend = h('div', { class: 'ft-legend' },
-    ...[['confirmed', 'Documented link'], ['probable', 'Probable, reasoned'], ['possible', 'A lead only'], ['side', 'Side branch']]
+    ...[['confirmed', 'Documented link'], ['probable', 'Probable, reasoned'], ['possible', 'A lead only'], ['offline', 'Side branch']]
       .map(([c, t]) => h('span', {}, h('i', { class: `ft-sw ${c}` }), t)));
   const stage = h('div', { class: 'ft-stage', 'aria-label': 'Family tree canvas' }, world, gens, legend, ctrls);
   const pbody = h('div', { class: 'ft-pbody' });
@@ -157,7 +167,7 @@ function build() {
   const panel = h('aside', { class: 'ft-panel', 'aria-label': 'Person details' }, grab, closeSheet, pbody);
   const bar = h('div', { class: 'ft-bar' },
     h('div', { class: 'ft-search', role: 'search' }, q, results),
-    h('div', { class: 'ft-more' }, researchBtn, menuBtn, menu));
+    h('div', { class: 'ft-more' }, researchBtn, statsBtn, menuBtn, menu));
   S.root = h('div', { class: 'ft', 'data-sheet': 'closed' }, bar, h('div', { class: 'ft-main' }, stage, panel));
   dom = { q, results, menu, menuBtn, researchBtn, wires, world, gens, stage, pbody, panel, grab };
 
@@ -268,7 +278,7 @@ function styleEl(t, el) {
   const id = t.id; const p = P(id);
   if (t.kind === 'n') {
     const lg = lineGrade(S.doc, S.info, id);
-    el.className = `ft-node ${lg ?? 'side'}${t.sib ? ' sib' : ''}${id === S.doc.root ? ' you' : ''}${p.war?.length || p.role?.length ? ' mark' : ''}`;
+    el.className = `ft-node ${lg ?? 'offline'}${t.sib ? ' sib' : ''}${id === S.doc.root ? ' you' : ''}${p.war?.length || p.role?.length ? ' mark' : ''}`;
   } else if (t.kind === 'p') {
     const o = S.opened.has(id);
     el.className = `ft-pip${o ? ' open' : ''}`;
@@ -607,6 +617,12 @@ function showPerson(id, keepScroll) {
   dom.pbody.replaceChildren(...personNodes(id));
   dom.pbody.scrollTop = keepScroll ? top : 0;
 }
+// '2026-12-22' or '22 Dec 2026' as '22 Dec'; anything else as written.
+function shortDate(d) {
+  const iso = /^\d{4}-\d{2}-\d{2}$/.test(d) ? new Date(`${d}T12:00:00`) : null;
+  if (iso && !Number.isNaN(iso.getTime())) return iso.toLocaleDateString('en-GB', { day: 'numeric', month: 'short' });
+  return String(d).replace(/\s+\d{4}$/, '');
+}
 // The research: what's still open (and what would answer it), and the latest finds.
 function showResearch(keepScroll) {
   S.panelMode = 'research';
@@ -616,11 +632,59 @@ function showResearch(keepScroll) {
   dom.pbody.replaceChildren(h('button', { class: 'ft-back', type: 'button', 'data-go': S.sel }, `← ${P(S.sel).name}`),
     h('h2', {}, 'Research'),
     ...sec('Still open', (r.open ?? []).length
-      ? h('ol', { class: 'ft-open' }, r.open.map((q) => h('li', {}, h('p', {}, q.text), q.next ? h('p', { class: 'ft-next' }, h('b', {}, 'Next: '), q.next) : null, who(q.people))))
+      ? h('ol', { class: 'ft-open' }, r.open.map((q) => h('li', {}, q.q ? h('p', { class: 'ft-q-title' }, q.q) : null, q.text ? h('p', {}, q.text) : null,
+        q.next ? h('p', { class: 'ft-next' }, h('b', {}, 'Next: '), q.next) : null, who(q.people))))
       : h('p', { class: 'ft-src' }, 'Nothing open just now.')),
     ...((r.recent ?? []).length ? sec('Latest finds', h('ul', { class: 'ft-recent' }, r.recent.map((x) =>
-      h('li', {}, h('span', { class: 'ft-date' }, new Date(`${x.date}T12:00:00`).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })), h('span', {}, x.text))))) : []),
+      h('li', {}, x.date ? h('span', { class: 'ft-date' }, shortDate(x.date)) : null,
+        h('div', { class: 'ft-find' }, x.t ? h('b', {}, x.t) : null, h('span', {}, x.text), who(x.people)))))) : []),
     flagBox(null));
+  dom.pbody.scrollTop = keepScroll ? top : 0;
+  if (overlay() && S.sheet !== 'full') setSheet('full');
+}
+const GRADE_WORDS = { certain: 'Certain', confirmed: 'Documented', probable: 'Probable', possible: 'A lead only', open: 'Not known', ungraded: 'Not graded' };
+const STATUS_WORDS = { confirmed: 'Identified from records', probable: 'Probably right', possible: 'A lead only', open: 'Not yet known', living: 'Living' };
+// A bar split by grade, with its counts underneath.
+function stack(counts, words) {
+  const keys = Object.keys(counts).filter((k) => counts[k]);
+  const total = keys.reduce((a, k) => a + counts[k], 0) || 1;
+  return [h('div', { class: 'ft-stack', role: 'img', 'aria-label': keys.map((k) => `${words[k]} ${counts[k]}`).join(', ') },
+    keys.map((k) => h('span', { class: k, style: `width:${(counts[k] / total) * 100}%` }))),
+  h('ul', { class: 'ft-keyc' }, keys.map((k) => h('li', {}, h('i', { class: `ft-sw ${k}` }), words[k], h('b', {}, String(counts[k])))))];
+}
+function nameList(ids, note) {
+  return h('ul', { class: 'ft-who ft-who-list' }, ids.map((x) => {
+    const id = typeof x === 'string' ? x : x.id;
+    return h('li', {}, h('button', { type: 'button', 'data-go': id }, P(id).name), note ? h('small', {}, note(x)) : null);
+  }));
+}
+function showStats(keepScroll) {
+  S.panelMode = 'stats';
+  const st = familyStats(S.doc);
+  const top = dom.pbody.scrollTop;
+  const fig = (n, label) => h('div', { class: 'ft-fig' }, h('b', {}, String(n)), h('span', {}, label));
+  const gaps = (label, ids) => (ids.length ? h('details', { class: 'ft-gap' }, h('summary', {}, `${label}: ${ids.length}`), nameList(ids)) : h('p', { class: 'ft-gap ft-src' }, `${label}: none`));
+  const endsBy = new Map();
+  for (const e of st.ends) { if (!endsBy.has(e.gen)) endsBy.set(e.gen, []); endsBy.get(e.gen).push(e); }
+  dom.pbody.replaceChildren(h('button', { class: 'ft-back', type: 'button', 'data-go': S.sel }, `← ${P(S.sel).name}`),
+    h('h2', {}, 'Stats'),
+    h('div', { class: 'ft-figs' },
+      fig(st.people, 'people'), fig(st.direct, 'direct ancestors'), fig(st.relatives, 'other relatives'),
+      fig(st.generations, 'generations back'), fig(st.eventCount, 'life events'), fig(st.open, 'open questions')),
+    ...sec('How sure each ancestor is in your line', h('p', { class: 'ft-src' }, `All ${st.direct} direct ancestors, each graded by the weakest parent link between them and you.`), ...stack(st.line, GRADE_WORDS)),
+    ...sec('Each parent link on its own', h('p', { class: 'ft-src' }, `${Object.values(st.joints).reduce((a, b) => a + b, 0)} links from a child to their parents, across the whole tree.`), ...stack(st.joints, GRADE_WORDS)),
+    ...sec('Who people are', h('p', { class: 'ft-src' }, `How sure each of the ${st.people} people is as a person, whether or not they are in your line.`), ...stack(st.status, STATUS_WORDS)),
+    ...sec('Life events', ...stack(st.events, { confirmed: 'Documented', probable: 'Probable', possible: 'A lead only', unset: 'Not graded' })),
+    ...sec('Generation by generation', h('p', { class: 'ft-src' }, 'Found against the number of places in that generation. The bar is coloured by how sure each one is.'),
+      h('ul', { class: 'ft-gens-list' }, st.byGen.map((r) => h('li', {},
+        h('span', { class: 'ft-gl' }, genLabel(r.g)), h('span', { class: 'ft-gn' }, `${r.found} of ${r.slots}`),
+        h('div', { class: 'ft-stack ft-gbar' }, GRADES.filter((k) => r.grades[k]).map((k) => h('span', { class: k, style: `width:${(r.grades[k] / r.slots) * 100}%` }))))))),
+    ...sec(`The ${st.lines.length} ${genLabel(st.lineGen).toLowerCase()} lines`, h('p', { class: 'ft-src' }, 'How many ancestors are found above each one, and how far back the line goes.'),
+      nameList(st.lines, (l) => (l.above ? `${l.above} above · ${l.back} generations back` : 'nothing found above yet'))),
+    ...sec('Where the lines stop', h('p', { class: 'ft-src' }, `${st.ends.length} people in your direct line are missing one or both parents. Nearest first.`),
+      ...[...endsBy].map(([g, es]) => h('div', { class: 'ft-ends' }, h('h4', {}, genLabel(g)), nameList(es, (e) => (e.found ? 'one parent found' : 'no parents found'))))),
+    ...sec('Gaps in what we have', h('p', { class: 'ft-src' }, 'Across your direct ancestors. Tap a line to see who.'),
+      gaps('No dates', st.gaps.dates), gaps('No timeline events', st.gaps.events), gaps('No written life', st.gaps.life)));
   dom.pbody.scrollTop = keepScroll ? top : 0;
   if (overlay() && S.sheet !== 'full') setSheet('full');
 }

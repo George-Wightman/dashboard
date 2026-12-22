@@ -12,7 +12,7 @@
 //     link: how strong the joint to the parents is, with what carries it
 //   Event: { year: '1933', text, source, conf: confirmed | probable | possible }
 //   Essay: { id, title, body: [paragraph] }   Context: { year: 1842, text } (what the country was doing)
-//   research?: { open: [{ text, people?: [id], next? }], recent: [{ date: 'YYYY-MM-DD', text }] }
+//   research?: { open: [{ q?: question, text, people?: [id], next? }], recent: [{ t?: title, text, date?, people?: [id] }] }
 //     the questions still open and what would answer each, and the latest finds, newest first
 
 export const FAMILY_PATH = 'family/tree.json';
@@ -44,8 +44,8 @@ export function familyProblem(doc) {
     if (p.link != null && (!obj(p.link) || !str(p.link.grade) || !str(p.link.why))) return `${id}'s link needs a grade and a why`;
     if (p.events != null) {
       if (!Array.isArray(p.events)) return `${id}'s events aren't a list`;
-      const bad = p.events.findIndex((e) => !obj(e) || !/^\d{3,4}$/.test(String(e.year)) || !str(e.text) || !str(e.source ?? '') || !CONFS.includes(e.conf));
-      if (bad >= 0) return `${id}'s event ${bad + 1} needs a year (digits), text, source and a conf of ${CONFS.join(', ')}`;
+      const bad = p.events.findIndex((e) => !obj(e) || !/^\d{3,4}$/.test(String(e.year)) || !str(e.text) || !str(e.source ?? '') || (e.conf != null && !CONFS.includes(e.conf)));
+      if (bad >= 0) return `${id}'s event ${bad + 1} needs a year (digits), text, source, and a conf of ${CONFS.join(', ')} if it has one`;
     }
   }
   if (!Array.isArray(doc.essays ?? []) || !(doc.essays ?? []).every((e) => obj(e) && str(e.id) && str(e.title) && strs(e.body))) return 'an essay needs an id, a title and a body of paragraphs';
@@ -53,18 +53,54 @@ export function familyProblem(doc) {
   const r = doc.research;
   if (r != null) {
     if (!obj(r)) return 'research is not an object';
+    if (!Array.isArray(r.open ?? []) || !Array.isArray(r.recent ?? [])) return 'research.open and research.recent are lists';
     for (const [i, q] of (r.open ?? []).entries()) {
-      if (!obj(q) || !str(q.text) || (q.next != null && !str(q.next)) || !strs(q.people)) return `open question ${i + 1} needs text, and people and next if given`;
+      if (!obj(q) || !(str(q.text) || str(q.q)) || (q.q != null && !str(q.q)) || (q.next != null && !str(q.next)) || !strs(q.people)) return `open question ${i + 1} needs a question (q) or text, and any next or people as text`;
       const missing = (q.people ?? []).find((x) => !doc.people[x]);
       if (missing) return `open question ${i + 1} names "${missing}", who isn't one of the people`;
     }
-    if (!Array.isArray(r.open ?? []) || !Array.isArray(r.recent ?? [])) return 'research.open and research.recent are lists';
-    const bad = (r.recent ?? []).findIndex((x) => !obj(x) || !/^\d{4}-\d{2}-\d{2}$/.test(x.date) || !str(x.text));
-    if (bad >= 0) return `recent find ${bad + 1} needs a date (YYYY-MM-DD) and text`;
+    for (const [i, x] of (r.recent ?? []).entries()) {
+      if (!obj(x) || !str(x.text) || (x.t != null && !str(x.t)) || (x.date != null && !str(x.date)) || !strs(x.people)) return `recent find ${i + 1} needs text, and any title (t), date or people as text`;
+    }
   }
   return null;
 }
-export const validFamily = (doc) => familyProblem(doc) === null;
+
+// The small faults a long research session can leave (a sibling or a research question naming
+// someone who was renamed or removed, an event with no grade), mended in a copy so one slip never
+// hides the whole tree: names that point at no one are dropped, and an ungraded event stays
+// ungraded. Returns { doc, fixes: [what was mended, in words] }; `doc` is the original when nothing was.
+export function tidyFamily(doc) {
+  if (!obj(doc) || !obj(doc.people)) return { doc, fixes: [] };
+  const fixes = [];
+  const known = (list, what) => {
+    if (!Array.isArray(list)) return list;
+    const kept = list.filter((x) => doc.people[x]);
+    for (const x of list) if (!doc.people[x]) fixes.push(`${what} named "${x}", who isn't one of the people`);
+    return kept.length === list.length ? list : kept;
+  };
+  const people = {};
+  for (const [id, p] of Object.entries(doc.people)) {
+    if (!obj(p)) { people[id] = p; continue; }
+    const parents = known(p.parents, `${id}'s parents`);
+    const siblings = known(p.siblings, `${id}'s siblings`);
+    const events = Array.isArray(p.events) ? p.events.map((e, i) => {
+      if (obj(e) && e.conf != null && !CONFS.includes(e.conf)) { fixes.push(`${id}'s event ${i + 1} had the grade "${e.conf}"`); const { conf, ...rest } = e; return rest; }
+      return e;
+    }) : p.events;
+    people[id] = (parents === p.parents && siblings === p.siblings && events?.every((e, i) => e === p.events[i]) !== false) ? p : { ...p, parents, siblings, events };
+  }
+  let research = doc.research;
+  if (obj(research) && Array.isArray(research.open)) {
+    const open = research.open.map((q, i) => (obj(q) && Array.isArray(q.people) ? { ...q, people: known(q.people, `open question ${i + 1}`) } : q));
+    const recent = Array.isArray(research.recent) ? research.recent.map((x, i) => (obj(x) && Array.isArray(x.people) ? { ...x, people: known(x.people, `recent find ${i + 1}`) } : x)) : research.recent;
+    research = { ...research, open, recent };
+  }
+  return fixes.length ? { doc: { ...doc, people, research }, fixes } : { doc, fixes };
+}
+
+// Sound once its small faults are mended: what the app accepts from the sync repo.
+export const validFamily = (doc) => familyProblem(tidyFamily(doc).doc) === null;
 
 // Everyone directly above the root (parents, their parents, …), with the generation each is in
 // (1 = parents). Siblings aren't ancestors. A person reached twice keeps the nearer generation.
@@ -210,6 +246,59 @@ export function chainText(info, id) {
 }
 
 export const genLabel = (d) => ['You', 'Parents', 'Grandparents', 'Great-grandparents'][d] ?? `${d - 2}× great-grandparents`;
+
+// The numbers behind the Stats panel: how much is known, how sure it is, and where the record stops.
+// Line grades are about the direct line (the weakest joint between an ancestor and the root); joint
+// grades are every parent link on its own; status is how sure each person's identity is.
+export const GRADES = ['certain', 'confirmed', 'probable', 'possible', 'open'];
+const blank = (v) => !v || !String(v).trim() || /^[—–-]+$/.test(String(v).trim());
+
+export function familyStats(doc) {
+  const info = lineInfo(doc);
+  const gen = ancestors(doc);
+  const ids = Object.keys(doc.people);
+  const direct = [...gen.keys()];
+  const zero = (keys) => Object.fromEntries(keys.map((k) => [k, 0]));
+  const status = zero(STATUSES); const line = zero(GRADES); const joints = { ...zero(GRADES), ungraded: 0 };
+  const events = { ...zero(CONFS), unset: 0 };
+  for (const id of ids) {
+    const p = doc.people[id];
+    status[p.status] = (status[p.status] ?? 0) + 1;
+    if (p.parents?.length) { const g = p.link?.grade; if (g in joints) joints[g] += 1; else joints.ungraded += 1; }
+    for (const e of p.events ?? []) events[CONFS.includes(e.conf) ? e.conf : 'unset'] += 1;
+  }
+  const maxGen = direct.length ? Math.max(...gen.values()) : 0;
+  const byGen = Array.from({ length: maxGen }, (_, i) => ({ g: i + 1, slots: 2 ** (i + 1), found: 0, grades: zero(GRADES) }));
+  for (const id of direct) {
+    const lg = lineGrade(doc, info, id);
+    if (lg in line) line[lg] += 1;
+    const row = byGen[gen.get(id) - 1];
+    row.found += 1;
+    if (lg in row.grades) row.grades[lg] += 1;
+  }
+  // Where each line stops: direct ancestors (and the root) with fewer than two parents recorded.
+  const ends = [doc.root, ...direct]
+    .map((id) => ({ id, gen: id === doc.root ? 0 : gen.get(id), found: doc.people[id].parents?.length ?? 0 }))
+    .filter((e) => e.found < 2)
+    .sort((a, b) => a.gen - b.gen || doc.people[a.id].name.localeCompare(doc.people[b.id].name));
+  const gaps = {
+    dates: direct.filter((id) => blank(doc.people[id].dates)),
+    events: direct.filter((id) => !doc.people[id].events?.length),
+    life: direct.filter((id) => blank(doc.people[id].life)),
+  };
+  // One row per great-grandparent (or the furthest generation reached, if that's nearer): how many
+  // ancestors stand above them and how far back their line goes.
+  const lineGen = Math.min(3, maxGen);
+  const lines = direct.filter((id) => gen.get(id) === lineGen).map((id) => {
+    const up = ancestors(doc, id);
+    return { id, above: up.size, back: lineGen + (up.size ? Math.max(...up.values()) : 0) };
+  }).sort((a, b) => stepsTo(info, a.id).join('').localeCompare(stepsTo(info, b.id).join('')));
+  return {
+    people: ids.length, direct: direct.length, relatives: ids.length - direct.length - 1,
+    generations: maxGen, events, eventCount: Object.values(events).reduce((a, b) => a + b, 0),
+    open: doc.research?.open?.length ?? 0, status, line, joints, byGen, ends, gaps, lines, lineGen,
+  };
+}
 
 // Card sizes and gaps for the chart, in its own units (pixels at zoom 1).
 export const CARD = { NW: 196, NH: 66, SW: 148, SG: 10, HG: 26, VG: 70 };
