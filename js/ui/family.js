@@ -16,6 +16,8 @@ import {
 import { clockLabel } from '../calendar.js';
 import { chapterOf } from '../family-story.js';
 import { renderStory } from './family-story.js';
+import { citedIn } from '../cites.js';
+import { citation, citedText, references } from './cites.js';
 
 const { NW, NH, SW, VG, ROW } = CARD;
 const MINS = 0.15; const MAXS = 2.2;
@@ -204,6 +206,7 @@ function useStory(story) {
   dom.storyBtn.hidden = !story;
   if (!story) { S.fromStory = false; return; }
   S.story = renderStory(story, {
+    sources: S.doc.sources,
     back: () => { closeStory(); dom.storyBtn.focus(); },
     person: (id) => { closeStory(); S.fromStory = true; reveal(id); dom.pbody.querySelector('.ft-back')?.focus({ preventScroll: true }); },
   });
@@ -576,6 +579,7 @@ function reveal(id) {
 
 // --- The panel: one person, an essay, or how to move around ------------------------------------------
 const sec = (title, ...content) => [h('h3', {}, title), ...content];
+const said = (s) => citedText(s, S.doc.sources); // text with its citations as links
 const famList = (ids) => h('ul', { class: 'ft-fam' }, ids.filter((k) => P(k)).map((k) =>
   h('li', {}, h('button', { type: 'button', 'data-go': k }, h('b', {}, P(k).name), h('small', {}, P(k).dates && P(k).dates !== '—' ? P(k).dates : '')))));
 
@@ -592,20 +596,20 @@ function personNodes(id) {
   if (n.siblings?.length) acts.push(h('button', { class: 'ft-btn', type: 'button', 'data-act': 'kin' }, S.kin.has(id) ? 'Hide brothers and sisters' : `Show brothers and sisters (${n.siblings.length})`));
   if (!S.fromStory && chapterOf(doc.story, id) >= 0) acts.push(h('button', { class: 'ft-btn', type: 'button', 'data-act': 'chapter' }, 'Read their chapter'));
   if (acts.length) out.push(h('div', { class: 'ft-acts' }, acts));
-  if (n.life) out.push(...sec('Their life', h('p', { class: 'ft-life' }, n.life)));
+  if (n.life) out.push(...sec('Their life', h('p', { class: 'ft-life' }, said(n.life))));
   if (n.events?.length) {
     out.push(...sec('Their timeline', h('ol', { class: 'ft-tl' }, n.events.map((e) =>
       h('li', { class: e.conf }, h('span', { class: 'ty' }, e.year),
-        h('span', { class: 'tt' }, e.text, h('small', {}, `${e.source ?? ''}${e.conf !== 'confirmed' ? ` · ${e.conf}` : ''}`)))))));
+        h('span', { class: 'tt' }, e.text, h('small', {}, citation(e.refs, doc.sources) ?? e.source ?? '', e.conf !== 'confirmed' ? ` · ${e.conf}` : '')))))));
   }
-  if (n.note) out.push(...sec('What the records say', h('p', {}, n.note)));
-  for (const x of n.extra ?? []) out.push(h('p', {}, x));
-  if (n.war?.length) out.push(...sec('In the wars', ...n.war.map((x) => h('p', { class: 'ft-life' }, x))));
-  if (n.role?.length) out.push(...sec('Of note', ...n.role.map((x) => h('p', { class: 'ft-life' }, x))));
+  if (n.note) out.push(...sec('What the records say', h('p', {}, said(n.note))));
+  for (const x of n.extra ?? []) out.push(h('p', {}, said(x)));
+  if (n.war?.length) out.push(...sec('In the wars', ...n.war.map((x) => h('p', { class: 'ft-life' }, said(x)))));
+  if (n.role?.length) out.push(...sec('Of note', ...n.role.map((x) => h('p', { class: 'ft-life' }, said(x)))));
   if (n.parents?.length && n.link) {
     const g = jointGrade(doc, id);
     out.push(...sec('How we know these are their parents',
-      h('p', { class: 'ft-src' }, 'This joint: ', h('strong', {}, JOINT[g] ?? g)), h('p', { class: `ft-why ${g}` }, n.link.why)));
+      h('p', { class: 'ft-src' }, 'This joint: ', h('strong', {}, JOINT[g] ?? g)), h('p', { class: `ft-why ${g}` }, said(n.link.why))));
   }
   if (lg && id !== doc.root) {
     const w = weakestJoint(doc, info, id); const wg = jointGrade(doc, w);
@@ -619,6 +623,8 @@ function personNodes(id) {
   if (n.siblings?.length) out.push(...sec('Brothers and sisters', famList(n.siblings)));
   if (info.direct.has(id) && info.child[id]) out.push(...sec('Their child in your line', famList([info.child[id]])));
   if (!info.direct.has(id) && info.sibOf[id]) out.push(...sec('In your line through', famList([info.sibOf[id]])));
+  // The parents' link is only shown when there are parents, so only then is what it cites listed.
+  out.push(references(citedIn(n.parents?.length ? n : { ...n, link: null }), doc.sources));
   out.push(flagBox(id));
   return out;
 }

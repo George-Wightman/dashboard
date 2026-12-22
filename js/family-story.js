@@ -10,7 +10,8 @@
 //           jobs: [{ year, name, job, lane, chapter?, unsure?: true (dashed on to the next) }] }
 //   Step: { title, text, open?: true (a hollow dot), dashed?: true (the line down from it) }
 //   Person: { name, id? }, where an id makes the name open that person on the tree
-//   Text: may name someone as [label](id), for the same.
+//   Text: may name someone as [label](id), for the same, and cite a source as [@id] (js/cites.js).
+//   A chapter that cites anything lists its references under the account, in place of `sources`.
 //   Figure: { kind, title, caption?, … }:
 //     map     { w, h, centre: { x, y, name }, rings: [{ r, label }], border?: { d, fill, label, x, y },
 //               places: [{ x, y, name, note, dx, dy, anchor? }], away: [{ y, name, note, d }] }

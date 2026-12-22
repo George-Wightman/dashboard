@@ -161,6 +161,15 @@
 .ft-tl .ty { font-variant-numeric: tabular-nums; font-weight: 600; min-width: 38px; }
 .ft-tl .tt { flex: 1; }
 .ft-tl small { display: block; color: var(--ft-soft); font-size: 12px; }
+/* Citations: quiet beside the text, and plainly links. */
+.ft .cite { font-family: var(--dl-text, inherit); font-size: .84em; color: var(--ft-soft); }
+.ft .cite a, .ft .refs a { color: var(--ft-accent); text-decoration: underline; text-decoration-color: color-mix(in srgb, currentColor 45%, transparent); text-underline-offset: 2px; }
+.ft .cite a:hover, .ft .refs a:hover { text-decoration-color: currentColor; }
+.ft-tl small .cite { font-size: inherit; }
+.ft-pbody .refs { margin: 18px 0 4px; border-top: 1px solid var(--ft-rule); padding-top: 6px; font-size: 13px; line-height: 1.45; color: var(--ft-soft); }
+.ft-pbody .refs summary { cursor: pointer; padding: 8px 0; font-weight: 600; width: fit-content; color: var(--ft-ink); }
+.ft-pbody .refs ul { list-style: none; margin: 0; padding: 0; }
+.ft-pbody .refs li { margin: 0 0 9px; padding-left: 18px; text-indent: -18px; overflow-wrap: anywhere; }
 .ft-fam { list-style: none; margin: 0 0 10px; padding: 0; display: flex; flex-direction: column; gap: 4px; }
 .ft-fam button { width: 100%; text-align: left; display: flex; justify-content: space-between; gap: 10px; align-items: baseline; border: 1px solid var(--ft-rule); background: var(--ft-paper); border-radius: 8px; padding: 7px 10px; cursor: pointer; }
 .ft-fam button:hover { border-color: var(--ft-accent); }

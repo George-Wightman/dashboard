@@ -18,8 +18,11 @@ export async function readFamily(files) {
 
 const named = (doc, ids) => ids.map((id) => `${doc.people[id]?.name ?? id} (${id})`).join(', ');
 
+// Citations read as (Census, 1851) here too.
+const spelled = (doc, v) => JSON.parse(JSON.stringify(v).replace(/\[@([^\]]*)\]/g, (all, inner) => `(${inner.split(';').map((x) => JSON.stringify(doc.sources?.[x.trim().replace(/^@/, '')]?.cite ?? x.trim()).slice(1, -1)).join('; ')})`));
+
 export function personLines(doc, id) {
-  const p = doc.people[id];
+  const p = spelled(doc, doc.people[id]);
   const gen = ancestors(doc).get(id);
   const out = [`${p.name} (${id}) · ${p.dates || 'no dates'} · ${p.status}${gen ? ` · ${generationName(gen)}` : ''}`];
   const par = parentsOf(doc, id);
