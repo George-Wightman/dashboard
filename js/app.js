@@ -41,6 +41,7 @@ import { RULES_PATH, RULES_KEY, validRules } from './money-rules.js';
 import { MONEY_PATH, MONEY_KEY, validMoney } from './money.js';
 import { LONDON_PATH, LONDON_KEY, validLondon } from './london.js';
 import { FAMILY_PATH, FAMILY_KEY, validFamily } from './family.js';
+import { createImageLoader, fetchImage } from './family-images.js';
 import { LETTERS_PATH, LETTERS_KEY, validLetters } from './letter.js';
 import { openLetter } from './ui/letter.js';
 import { createUsage, deviceOf } from './usage.js';
@@ -105,6 +106,16 @@ let rules = loadCached(localStorage, RULES_KEY, validRules);
 let london = loadCached(localStorage, LONDON_KEY, validLondon);
 // The family tree (js/family.js), researched with Claude: null until the sync repo has it.
 let family = loadCached(localStorage, FAMILY_KEY, validFamily);
+// Its pictures (js/family-images.js): downloaded with the sync key when first looked at, then kept here.
+const familyFiles = idbBackend();
+const familyImage = createImageLoader({
+  kept: { get: (file) => familyFiles.get(`family-image:${file}`), put: (file, blob) => familyFiles.put(`family-image:${file}`, blob) },
+  get(file) {
+    const { token, repo } = store.settings();
+    if (FAKE || !token || !repo) throw new Error('Pictures come from your sync repo: set up GitHub sync in ⚙ first.');
+    return fetchImage({ token, repo, file });
+  },
+});
 // The Sunday letters (js/letter.js), Claude's, null until there.
 let letters = loadCached(localStorage, LETTERS_KEY, validLetters);
 const MAPS_EVERY = 30 * 60 * 1000;
@@ -194,6 +205,7 @@ const ctx = {
   undoMoneyImport: (at) => undoMoneyImport(at),
   london: () => london,
   family: () => family,
+  familyImage,
   letters: () => letters,
   setTiles(next) {
     tiles = normalizeTiles(next);

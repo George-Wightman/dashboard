@@ -16,9 +16,11 @@
 //     the questions still open and what would answer each, and the latest finds, newest first
 //   sources?: { <id>: { cite, ref, url? } }, what the text and events cite: life, note, extra, war, role,
 //     link.why and the story mark a citation as [@id] or [@id; @id], an event as refs: [id] (js/cites.js)
+//   images?: [{ file, thumb?, kind, title, text?, credit?, url?, people: [id] }], the pictures (js/family-images.js)
 //   story?: the line told as one illustrated page (its shape is in js/family-story.js)
 
 import { storyProblem, tidyStory } from './family-story.js';
+import { imagesProblem, tidyImages } from './family-images.js';
 import { citedIn, mapCites, sourceProblem, soundSources } from './cites.js';
 
 export const FAMILY_PATH = 'family/tree.json';
@@ -75,13 +77,13 @@ export function familyProblem(doc) {
     const missing = citedIn(part).find((id) => !Object.hasOwn(doc.sources ?? {}, id));
     if (missing) return `${who} cites "${missing}", which isn't one of the sources`;
   }
-  return storyProblem(doc.story, doc.people);
+  return imagesProblem(doc.images, doc.people) ?? storyProblem(doc.story, doc.people);
 }
 
 // The small faults a long research session can leave (a sibling or a research question naming
 // someone who was renamed or removed, an event with no grade, a story the app
 // can't draw), mended in a copy so one slip never hides the whole tree: names that point at no one
-// are dropped, so are citations of sources that aren't listed, an ungraded event stays ungraded, and a broken story is left out. Returns { doc, fixes: [what was mended, in words] }; `doc` is the original when nothing was.
+// are dropped, so are citations of sources that aren't listed and pictures that can't be shown, an ungraded event stays ungraded, and a broken story is left out. Returns { doc, fixes: [what was mended, in words] }; `doc` is the original when nothing was.
 export function tidyFamily(doc) {
   if (!obj(doc) || !obj(doc.people)) return { doc, fixes: [] };
   const fixes = [];
@@ -119,8 +121,9 @@ export function tidyFamily(doc) {
     research = { ...research, open, recent };
   }
   const { story, fixes: storyFixes } = tidyStory(cited(doc.story, 'the story'), doc.people);
-  fixes.push(...storyFixes);
-  return fixes.length ? { doc: { ...doc, people, research, story, ...(doc.sources == null ? {} : { sources }) }, fixes } : { doc, fixes };
+  const { images, fixes: imageFixes } = tidyImages(doc.images, doc.people);
+  fixes.push(...storyFixes, ...imageFixes);
+  return fixes.length ? { doc: { ...doc, people, research, story, images, ...(doc.sources == null ? {} : { sources }) }, fixes } : { doc, fixes };
 }
 
 // Sound once its small faults are mended: what the app accepts from the sync repo.

@@ -122,7 +122,8 @@ the link to their parents and what carries it, life, records, timeline), or ever
 `family-write <tree.json>` replaces the whole file, once it checks out (every parent and sibling id
 is a person, statuses and event confidences are from the list; the shape is at the top of
 `js/family.js`). If the sandbox refuses the write, commit `family/tree.json` to the sync repo with
-git instead. Only the family tree project writes it: anywhere else, read it and leave it.
+git instead. Its pictures are files in `family/images/` in the sync repo, listed in tree.json's `images`
+with who each belongs to (the shape is at the top of `js/family-images.js`). Only the family tree project writes it: anywhere else, read it and leave it.
 
 ### `map`
 His Civ-style map, worked out from his day scores: tiles, tiles waiting to be claimed, a golden age
