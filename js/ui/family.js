@@ -18,6 +18,8 @@ import { chapterOf } from '../family-story.js';
 import { renderStory } from './family-story.js';
 import { citedIn } from '../cites.js';
 import { citation, citedText, references } from './cites.js';
+import { imagesOf } from '../family-images.js';
+import { cardPicture, gallery, viewer } from './family-images.js';
 
 const { NW, NH, SW, VG, ROW } = CARD;
 const MINS = 0.15; const MAXS = 2.2;
@@ -40,6 +42,7 @@ const S = {
   cam: { x: 0, y: 0, s: 1 }, started: false,
   els: new Map(), cur: {}, LAY: null, edgesDraw: {}, sibsDraw: {}, posA: null, camA: null, momentum: null, raf: 0, lastT: 0,
   genEls: [], q: '', hits: [], act: 0, menu: false, draft: '', sent: '', panelScroll: 0,
+  view: null, // the picture open over the tree: { el, key }
   story: null, storyOn: false, storyScroll: 0, fromStory: false, // the line's story: its page, whether it's open, where it was read to
 };
 let dom = null; // the canvas's own elements, made once
@@ -72,7 +75,7 @@ export function renderFamilyBig(ctx) {
   // Opening the view (rather than a repaint while it's open) always frames the tree afresh: a camera
   // kept from last time points at empty space once the tree has grown, or the phone has turned.
   const fresh = !document.getElementById('widget-sheet')?.open;
-  if (fresh) { S.refit = true; S.fromStory = false; closeStory(); }
+  if (fresh) { S.refit = true; S.fromStory = false; closeStory(); closePicture(); }
   // The sheet takes a few frames to reach its size as it opens; framing the tree before then put it
   // far off-centre, so wait until the canvas has measured the same on two frames running.
   let last = -1;
@@ -201,6 +204,7 @@ function build() {
 // --- The line's story (js/ui/family-story.js): a page over the tree ------------------------------------
 function useStory(story) {
   const on = S.storyOn;
+  closePicture();
   closeStory();
   S.story?.stop(); S.story = null;
   dom.storyBtn.hidden = !story;
@@ -227,6 +231,24 @@ function closeStory() {
   if (!S.storyOn) return;
   S.storyOn = false;
   S.story.el.remove();
+  dom.bar.inert = false; dom.main.inert = false;
+}
+
+// --- The pictures (js/ui/family-images.js) -------------------------------------------------------------
+const loadPicture = (file) => { if (!S.ctx?.familyImage) throw new Error('No pictures here'); return S.ctx.familyImage(file); };
+function openPicture(id, at) {
+  closePicture();
+  const from = document.activeElement;
+  S.view = viewer({ images: imagesOf(S.doc, id), at, load: loadPicture, nameOf: (k) => P(k).name,
+    close: () => { closePicture(); if (from?.isConnected) from.focus({ preventScroll: true }); },
+    person: (k) => { closePicture(); reveal(k); } });
+  S.root.append(S.view.el);
+  dom.bar.inert = true; dom.main.inert = true;
+  S.view.el.querySelector('.ft-view-x').focus({ preventScroll: true });
+}
+function closePicture() {
+  if (!S.view) return;
+  S.view.el.remove(); S.view = null;
   dom.bar.inert = false; dom.main.inert = false;
 }
 
@@ -304,7 +326,9 @@ function makeEl(key, t) {
     const p = P(t.id);
     el.dataset.id = t.id;
     el.append(h('span', { class: 'nm' }, p.name), h('span', { class: 'dt' }, p.dates ?? ''));
-    el.setAttribute('aria-label', `${p.name}, ${p.dates ?? ''}. ${relation(S.info, t.id)}`);
+    const pics = imagesOf(S.doc, t.id);
+    if (pics.length) el.append(cardPicture(pics[0], loadPicture));
+    el.setAttribute('aria-label', `${p.name}, ${p.dates ?? ''}. ${relation(S.info, t.id)}${pics.length ? `. ${pics.length} picture${pics.length > 1 ? 's' : ''}` : ''}`);
     // A keyboard press; pointer taps go through the gesture code.
     el.addEventListener('click', (e) => { if (e.detail === 0) select(t.id, { focus: true }); });
   } else {
@@ -319,7 +343,7 @@ function styleEl(t, el) {
   const id = t.id; const p = P(id);
   if (t.kind === 'n') {
     const lg = lineGrade(S.doc, S.info, id);
-    el.className = `ft-node ${lg ?? 'offline'}${t.sib ? ' sib' : ''}${id === S.doc.root ? ' you' : ''}${p.war?.length || p.role?.length ? ' mark' : ''}`;
+    el.className = `ft-node ${lg ?? 'offline'}${t.sib ? ' sib' : ''}${id === S.doc.root ? ' you' : ''}${p.war?.length || p.role?.length ? ' mark' : ''}${imagesOf(S.doc, id).length ? ' pic' : ''}`;
   } else if (t.kind === 'p') {
     const o = S.opened.has(id);
     el.className = `ft-pip${o ? ' open' : ''}`;
@@ -596,6 +620,8 @@ function personNodes(id) {
   if (n.siblings?.length) acts.push(h('button', { class: 'ft-btn', type: 'button', 'data-act': 'kin' }, S.kin.has(id) ? 'Hide brothers and sisters' : `Show brothers and sisters (${n.siblings.length})`));
   if (!S.fromStory && chapterOf(doc.story, id) >= 0) acts.push(h('button', { class: 'ft-btn', type: 'button', 'data-act': 'chapter' }, 'Read their chapter'));
   if (acts.length) out.push(h('div', { class: 'ft-acts' }, acts));
+  const pics = imagesOf(doc, id);
+  if (pics.length) out.push(...sec('Pictures', gallery(pics, loadPicture, (i) => openPicture(id, i))));
   if (n.life) out.push(...sec('Their life', h('p', { class: 'ft-life' }, said(n.life))));
   if (n.events?.length) {
     out.push(...sec('Their timeline', h('ol', { class: 'ft-tl' }, n.events.map((e) =>
@@ -752,7 +778,7 @@ function showHelp() {
       h('li', {}, 'The + above a card opens their parents. The number to the right opens their brothers and sisters.'),
       h('li', {}, 'Search finds anyone, opens the branches on the way to them, and goes there.'),
       touch ? null : h('li', {}, '↑ father, Shift+↑ mother, ↓ back towards you, ← → along the row, Enter opens or closes parents, / searches.')),
-    h('p', { class: 'ft-src' }, 'The highlighted line traces the selected person back down to you. The colour of a card is how sure it is that they are in your line; the star marks someone with a war record or a role of note.'));
+    h('p', { class: 'ft-src' }, 'The highlighted line traces the selected person back down to you. The colour of a card is how sure it is that they are in your line; the star marks someone with a war record or a role of note. A small picture on a card means there is a document, a photograph or a place to see: open the person and tap it.'));
   dom.pbody.scrollTop = 0;
   if (overlay()) setSheet('full');
 }
@@ -891,6 +917,10 @@ function wireGestures(stage) {
 
 // --- Keyboard ------------------------------------------------------------------------------------
 function onKey(e) {
+  if (S.view) {
+    if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); S.view.el.querySelector('.ft-view-x').click(); } else S.view.key(e);
+    return;
+  }
   if (S.storyOn) {
     if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); closeStory(); dom.storyBtn.focus(); }
     return;

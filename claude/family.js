@@ -2,6 +2,7 @@
 // The tree is researched in its own Claude project, which keeps the file whole and writes it back
 // whole with `family-write`; there is no merge, because only that project ever changes it.
 
+import { IMAGE_DIR, imagesOf } from '../js/family-images.js';
 import { FAMILY_PATH, familyProblem, tidyFamily, familyCounts, findPeople, ancestors, parentsOf, childrenOf, generationName } from '../js/family.js';
 
 export async function readFamily(files) {
@@ -36,6 +37,7 @@ export function personLines(doc, id) {
   for (const x of p.extra ?? []) out.push(`Also: ${x}`);
   for (const x of p.war ?? []) out.push(`War: ${x}`);
   for (const x of p.role ?? []) out.push(`Role: ${x}`);
+  for (const im of imagesOf(doc, id)) out.push(`Picture (${im.kind}): ${im.title}${im.text ? `. ${im.text}` : ''} [${IMAGE_DIR}/${im.file}]`);
   if (p.events?.length) {
     out.push('Timeline:');
     for (const e of p.events) out.push(`  ${e.year} ${e.text} (${e.source}; ${e.conf})`);
@@ -58,6 +60,7 @@ export function familyLines(doc, words = '') {
     `Family tree, updated ${String(doc.updated ?? '').slice(0, 10) || 'unknown'}: ${c.people} people, ${c.generations} generations above ${doc.people[doc.root].name}, ${c.events} timeline events`,
     `  ${Object.entries(c.status).map(([s, n]) => `${s} ${n}`).join(' · ')}`,
     `Essays: ${(doc.essays ?? []).map((e) => e.title).join(' · ') || 'none'}`,
+    ...(doc.images?.length ? [`Pictures: ${doc.images.length} (files in ${IMAGE_DIR}/)`] : []),
     ...(doc.story ? [`Story: ${doc.story.title} (${doc.story.chapters.length} chapters)`] : []),
     ...(doc.research?.open?.length ? ['Still open (the Research panel):', ...doc.research.open.map((q, i) => `  ${i + 1}. ${[q.q, q.text].filter(Boolean).join(' ')}${q.next ? ` Next: ${q.next}` : ''}`)] : []),
     ...(doc.research?.recent?.length ? [`Latest find${doc.research.recent[0].date ? ` (${doc.research.recent[0].date})` : ''}: ${[doc.research.recent[0].t, doc.research.recent[0].text].filter(Boolean).join('. ')}`] : []),
