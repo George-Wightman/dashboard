@@ -206,7 +206,9 @@ export function runForecast({ money, doc, today, settings, hours = settings.hour
   const months = [];
   for (let m = monthOf(bal.day); m <= lastMonth; m = nextMonth(m)) months.push(m);
   if (!months.length) return null;
-  const flightsEach = months.length ? (settings.flights.count * settings.flights.price) / months.length : 0;
+  // The flights are spread over the days left, so the few days after a balance taken late in a month
+  // don't carry a whole month's share (a dip at the start of the line, 29 Dec 2026).
+  const flightsADay = (settings.flights.count * settings.flights.price) / Math.max(1, daysIn({ from: addDays(bal.day, 1), to: `${lastMonth}-${String(daysInMonth(`${lastMonth}-01`)).padStart(2, '0')}` }));
   const home = monthlySpend(settings), away = monthlyAway(settings);
   const eu = euDays(doc);
   const ahead = bookedAhead(doc, today);
@@ -227,7 +229,7 @@ export function runForecast({ money, doc, today, settings, hours = settings.hour
     let pay = 0;
     if (m === h.expected.period) pay = Math.round((h.expected.net ?? 0) * 100);
     else if (m > h.expected.period) pay = payFor((ahead.byPeriod[m] ?? 0) + (hours / 7) * freeDays(periods.windowOf(m)), h.pay, ratio);
-    const spend = Math.round((home * homeDays + away * awayDays) / dim + flightsEach);
+    const spend = Math.round((home * homeDays + away * awayDays) / dim + flightsADay * (homeDays + awayDays));
     const oneOff = settings.oneOffs.filter((o) => o.on && o.month === m).reduce((t, o) => t + o.amount, 0);
     pot += pay - spend + oneOff;
     rows.push({ month: m, pay, spend, oneOff, pot, awayDays });

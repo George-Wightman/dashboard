@@ -36,7 +36,10 @@ export function payTile(doc, today, hoursPerWeek) {
 
 // Forecast to London as a line: the pot as recorded over up to three months before the balance the
 // forecast starts from ('real'), then each month's end: 'booked' through the month of the booked
-// next pay (runForecast uses booked hours there), 'trend' after (usual hours, plan spending).
+// next pay (runForecast uses booked hours there), 'trend' after (usual hours, plan spending). A
+// month-end within STUB days of the balance is left out: a few days' spending drew as a sharp kink,
+// and the next month's end includes it anyway.
+const STUB = 10;
 export function forecastLine(money, fc, expectedPeriod) {
   if (!money || !fc) return null;
   const from = fc.from;
@@ -44,7 +47,7 @@ export function forecastLine(money, fc, expectedPeriod) {
   const real = [...money.balances].filter((b) => b.day >= since && b.day <= from.day)
     .sort((a, b) => a.day.localeCompare(b.day)).map((b) => ({ day: b.day, pot: b.total, kind: 'real' }));
   const ahead = fc.rows.map((r) => ({ day: monthEnd(r.month), pot: r.pot, kind: r.month <= expectedPeriod ? 'booked' : 'trend' }))
-    .filter((p) => p.day > from.day);
+    .filter((p, i, all) => p.day > from.day && (i === all.length - 1 || daysBetween(from.day, p.day) >= STUB));
   return { points: [...real, ...ahead], from, end: fc.end, lowest: fc.lowest, start: fc.start };
 }
 
@@ -68,6 +71,28 @@ export function forecastRange({ money, doc, today, settings }) {
     c.points = f.rows.filter((x) => x.month > after).map((x) => ({ day: monthEnd(x.month), pot: x.pot }));
   }
   return cases;
+}
+
+// A smooth line through points ({ x, y }, x rising) that never swings past them (monotone cubic, so
+// it can't show a high or low that isn't there): one SVG curve per gap between points.
+export function smoothSegments(pts) {
+  const n = pts.length;
+  if (n < 2) return [];
+  const dx = [], slope = [];
+  for (let i = 0; i < n - 1; i++) { dx.push(pts[i + 1].x - pts[i].x); slope.push(dx[i] > 0 ? (pts[i + 1].y - pts[i].y) / dx[i] : 0); }
+  const m = pts.map((_, i) => {
+    if (i === 0) return slope[0];
+    if (i === n - 1) return slope[n - 2];
+    const a = slope[i - 1], b = slope[i];
+    if (a * b <= 0) return 0;
+    const w1 = 2 * dx[i] + dx[i - 1], w2 = dx[i] + 2 * dx[i - 1];
+    return (w1 + w2) / (w1 / a + w2 / b);
+  });
+  const f = (v) => Number(v.toFixed(1));
+  return slope.map((_, i) => {
+    const p = pts[i], q = pts[i + 1], d = dx[i] / 3;
+    return { from: `${f(p.x)},${f(p.y)}`, curve: `C${f(p.x + d)},${f(p.y + m[i] * d)} ${f(q.x - d)},${f(q.y - m[i + 1] * d)} ${f(q.x)},${f(q.y)}` };
+  });
 }
 
 // How fresh the forecast is: it starts from the latest balance, so that's the date that matters.
