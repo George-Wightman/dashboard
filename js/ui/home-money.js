@@ -90,17 +90,29 @@ export function renderPayTile(ctx, { openPay } = {}) {
   const p = payTile(doc, today, usual);
   const all = p.done + p.booked + (p.projected?.hours ?? 0);
   const part = (cls, n) => (n > 0 ? h('i', { class: cls, style: `flex: ${n} 1 0` }) : null);
+  // What he's earned leads. With nothing worked yet this period, what's booked does; with nothing
+  // booked either, the last payslip: never a bare £0.
+  const last = hoursSummary(doc, today).slips.at(-1);
+  const forMonth = p.period === today.slice(0, 7) ? 'this month' : `for ${monthName(p.period)}`;
+  const payday = `${shortWeekday(p.payday)} ${dayMonth(p.payday)}`;
+  const lead = p.net == null ? hero(hrs(p.hours), `${forMonth}`)
+    : p.done > 0 ? hero(pounds(p.earned), `earned ${forMonth}`)
+      : p.booked > 0 ? hero(pounds(p.net), `booked ${forMonth}`)
+        : last ? hero(pounds(last.net), `earned for ${monthName(last.period)}`)
+          : hero(pounds(0), `earned ${forMonth}`);
   return h('div', { class: 'tile-stack hm-pay' },
-    hero(p.net != null ? pounds(p.net) : hrs(p.hours), `on ${shortWeekday(p.payday)} ${dayMonth(p.payday)} · ${hrs(p.hours)}`),
-    all > 0 ? h('div', { class: 'hm-bar', role: 'img', 'aria-label': `${hrs(p.done)} done, ${hrs(p.booked)} booked${p.projected ? `, about ${hrs(p.projected.hours)} more at your usual hours` : ''}` },
+    lead,
+    all > 0 ? h('div', { class: 'hm-bar', role: 'img', 'aria-label': `${hrs(p.done)} ${p.paid ? 'paid' : 'done'}${p.booked ? `, ${hrs(p.booked)} booked` : ''}${p.projected ? `, about ${hrs(p.projected.hours)} more at your usual hours` : ''}` },
       part('hm-done', p.done), part('hm-booked', p.booked), part('hm-proj', p.projected?.hours ?? 0)) : null,
-    h('div', { class: 'hm-key' },
-      h('span', {}, h('b', { class: 'hm-done' }), `${hrs(p.done)} done`),
-      p.booked > 0 ? h('span', {}, h('b', { class: 'hm-booked' }), `${hrs(p.booked)} booked`) : null),
+    p.paid ? h('div', { class: 'hm-key' }, h('span', {}, h('b', { class: 'hm-done' }), `${hrs(p.hours)} ${p.paid.day <= today ? 'paid' : 'to be paid'} on ${payday}`))
+      : h('div', { class: 'hm-key' },
+        h('span', {}, h('b', { class: 'hm-done' }), `${hrs(p.done)} done`),
+        p.booked > 0 ? h('span', {}, h('b', { class: 'hm-booked' }), `${hrs(p.booked)} booked`) : null),
+    !p.paid && p.net != null && p.hours > 0 ? h('p', { class: 'hm-note' }, p.booked > 0 && p.done > 0 ? `${pounds(p.net)} on ${payday} with the booked shifts` : `Paid on ${payday}`) : null,
     p.projected
       ? h('p', { class: 'hm-note' }, h('b', { class: 'hm-proj' }),
         `+ about ${p.projected.net != null ? pounds(p.projected.net) : hrs(p.projected.hours)} if you work your usual ${hrs(usual)} a week to the ${ordinal(Number(p.to.slice(8, 10)))}`)
-      : p.booked > 0 ? h('p', { class: 'hm-note' }, 'Booked to the end of the pay period.') : null,
+      : null,
     p.slipMissing ? h('button', { type: 'button', class: 'mo-link hm-slip', onclick: () => { ctx.ui.slipOpen = true; openPay?.(); } }, `Add ${monthName(p.slipMissing)}'s payslip`) : null,
     weeksChart(doc, today, usual));
 }

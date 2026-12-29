@@ -150,6 +150,7 @@
 
 /* Wide sheets: Money's sections sit in the sheet's two columns under its numbers; London is one
    layout of its own (map and card beside the settings), never split into columns. */
+.sheet .big-section:has(.mo-paid) { column-span: all; margin-bottom: 18px; }
 .sheet .big.money > .mo-stats, .sheet .big.money > .mo-empty { column-span: all; }
 .sheet .big.london, .big.london { columns: auto; column-count: auto; display: grid; gap: 18px; }
 @media (min-width: 1000px) {

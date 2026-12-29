@@ -1,7 +1,7 @@
 // The numbers behind the home screen's three Money tiles (js/ui/home-money.js): Pay, Forecast to
 // London and Spending (docs/superpowers/specs/2026-12-09-money-first-home-design.md). Pure.
 
-import { hoursSummary, grossFor, averageHours, quietHours, shifts, payPeriods } from './hours.js';
+import { hoursSummary, grossFor, averageHours, quietHours, shifts, payPeriods, nextMonth, paydayOf } from './hours.js';
 import { runForecast } from './forecast.js';
 import { lastCovered, monthActuals, averageSpend, ONE_OFF_CATS } from './money.js';
 import { addDays, daysInMonth, weekStart } from './dates.js';
@@ -13,24 +13,47 @@ const daysBetween = (a, b) => Math.round((Date.parse(b) - Date.parse(a)) / 86400
 
 // Pay: the next pay and its hours, split into done, booked and (only when the booked shifts stop
 // before the period's end) projected at his usual hours a week. Projected is never in `net`.
+// `earned` is what the hours done so far come to. Once this period's payslip is in, `paid` is what it
+// says (paidPeriod) and nothing is projected: the tile shows that, never £0.
 // Once a payday has passed with no payslip typed in, the tile moves on to the period after it and
 // says which payslip is missing. Money in pounds, as hoursSummary has it.
 export function payTile(doc, today, hoursPerWeek) {
   const h = hoursSummary(doc, today);
   const c = h.current, e = h.expected;
   const take = (hours) => { const g = grossFor(hours, h.pay); return g == null ? null : round2(g * (h.ratio ?? 1)); };
+  const paid = paidPeriod(doc, today, h);
+  if (paid) return { period: c.period, to: c.to, payday: paid.day, net: paid.net, earned: paid.net, hours: paid.hours, done: paid.hours, booked: 0, projected: null, slipMissing: null, paid };
   const slipMissing = e.payday < today ? e.period : null;
   if (!slipMissing && e.period !== c.period) {
     // A period already over, still to be paid: all done, nothing to come.
-    return { period: e.period, to: e.to, payday: e.payday, net: e.net, hours: e.hours, done: e.hours, booked: 0, projected: null, slipMissing: null };
+    return { period: e.period, to: e.to, payday: e.payday, net: e.net, earned: e.net, hours: e.hours, done: e.hours, booked: 0, projected: null, slipMissing: null, paid: null };
   }
   const lastBooked = c.shiftsToCome.reduce((m, s) => (s.day > m ? s.day : m), today);
   const gap = Math.max(0, daysBetween(lastBooked, c.to));
   const pHours = hoursPerWeek > 0 && gap > 0 ? round2((hoursPerWeek / 7) * gap) : 0;
   return {
-    period: c.period, to: c.to, payday: c.payday, net: c.net, hours: c.hours, done: c.done, booked: c.toCome,
+    period: c.period, to: c.to, payday: c.payday, net: c.net, earned: take(c.done), hours: c.hours, done: c.done, booked: c.toCome,
     projected: pHours > 0 ? { hours: pHours, net: take(pHours) } : null,
     slipMissing,
+    paid: null,
+  };
+}
+
+// This pay period once its payslip is in, or null: what it paid and when, the shifts it should have
+// covered, any hours missing from it (worth `missingGross` before tax), and what's already booked for the
+// month after. Money in pounds.
+export function paidPeriod(doc, today, h = hoursSummary(doc, today)) {
+  const slip = h.slips.find((s) => s.period === h.current.period);
+  if (!slip) return null;
+  const missing = Math.max(0, round2(slip.calendarHours - slip.hours));
+  const next = nextMonth(slip.period);
+  const { periodOf } = payPeriods(doc, h.pay.cutoff);
+  const hours = round2(shifts(doc).filter((s) => s.counted && s.day > slip.to && periodOf(s.day) === next).reduce((t, s) => t + s.minutes, 0) / 60);
+  const gross = grossFor(hours, h.pay);
+  return {
+    period: slip.period, from: slip.from, to: slip.to, day: slip.paid ?? paydayOf(slip.period), net: slip.net, hours: slip.hours,
+    shiftHours: slip.calendarHours, missing, missingGross: missing ? grossFor(missing, h.pay) : null,
+    next: { period: next, hours, net: gross == null ? null : round2(gross * h.ratio), payday: paydayOf(next) },
   };
 }
 
@@ -40,6 +63,7 @@ export function payTile(doc, today, hoursPerWeek) {
 // month-end within STUB days of the balance is left out: a few days' spending drew as a sharp kink,
 // and the next month's end includes it anyway.
 const STUB = 10;
+export const drawsMonthEnd = (from, day, last) => day > from && (last || daysBetween(from, day) >= STUB);
 export function forecastLine(money, fc, expectedPeriod) {
   if (!money || !fc) return null;
   const from = fc.from;
@@ -47,7 +71,7 @@ export function forecastLine(money, fc, expectedPeriod) {
   const real = [...money.balances].filter((b) => b.day >= since && b.day <= from.day)
     .sort((a, b) => a.day.localeCompare(b.day)).map((b) => ({ day: b.day, pot: b.total, kind: 'real' }));
   const ahead = fc.rows.map((r) => ({ day: monthEnd(r.month), pot: r.pot, kind: r.month <= expectedPeriod ? 'booked' : 'trend' }))
-    .filter((p, i, all) => p.day > from.day && (i === all.length - 1 || daysBetween(from.day, p.day) >= STUB));
+    .filter((p, i, all) => drawsMonthEnd(from.day, p.day, i === all.length - 1));
   return { points: [...real, ...ahead], from, end: fc.end, lowest: fc.lowest, start: fc.start };
 }
 

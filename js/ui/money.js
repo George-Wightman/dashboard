@@ -13,6 +13,7 @@ import { moneySummary, compare, gbp, startDay, START_ID, categoryLabel, inOut, w
 import { hoursSummary, ordinal, periodEndId, prevMonth, payslipId } from '../hours.js';
 import { forecastParts } from './forecast.js';
 import { freshnessLine, payPageChart } from './home-money.js';
+import { payTile } from '../home-money.js';
 import { addStatementsButton, importView, moveConfirm, moveSelect, shopsBlock, undoLine } from './statements.js';
 
 const signed = (p) => `${p > 0 ? '+' : ''}${gbp(p)}`;
@@ -257,6 +258,9 @@ function periodDetail(ctx, s, today) {
     ? h('p', { class: 'mo-note' }, h('b', {}, `${monthName(ex.period)} pay still to come: `),
       `${ex.hours} h from ${dayText(ex.from)} to ${dayText(ex.to)}${ex.net != null ? `, ~${pounds2(ex.net)}` : ''} on ${dayText(ex.payday)}.`)
     : null;
+  // Its payslip is in: the hours are up in the month's pay, so only the dates are left to set here.
+  if (s.slips.some((p) => p.period === c.period)) return h('div', { class: 'mo-period', id: 'mo-period' }, when,
+    h('p', { class: 'muted mo-note' }, 'This period is on your payslip. Change the dates if the payslip covers different days.'));
   return h('div', { class: 'mo-period', id: 'mo-period' },
     when,
     earlier,
@@ -275,11 +279,12 @@ function periodDetail(ctx, s, today) {
 function hoursBlock(ctx, doc, today) {
   const s = hoursSummary(doc, today);
   const open = !!ctx.ui.periodOpen;
+  const paidSlip = s.slips.find((p) => p.period === s.current.period);
   const toggle = () => { ctx.ui.periodOpen = !open; ctx.render(); };
   return h('div', { class: 'mo-hours' },
     h('div', { class: 'mo-stats' },
       h('button', { type: 'button', class: `mo-stat mo-stat-btn${open ? ' on' : ''}`, 'aria-expanded': String(open), 'aria-controls': 'mo-period', onclick: toggle },
-        h('span', { class: 'mo-n' }, `${s.periodHours} h`), h('span', { class: 'mo-t' }, `this pay period (to ${shortDate(s.current.to)})`, h('i', { class: 'mo-more', 'aria-hidden': 'true' }, open ? '▴' : '▾'))),
+        h('span', { class: 'mo-n' }, `${paidSlip ? paidSlip.calendarHours : s.periodHours} h`), h('span', { class: 'mo-t' }, `${paidSlip ? 'your shifts ' : ''}this pay period (to ${shortDate(s.current.to)})`, h('i', { class: 'mo-more', 'aria-hidden': 'true' }, open ? '▴' : '▾'))),
       stat(`${s.weeklyAverage} h`, 'a week, last 8 weeks')),
     open ? periodDetail(ctx, s, today) : null,
     // The same chart as the Pay tile's, wider: weeks worked, this one, and the weeks booked ahead.
@@ -334,15 +339,35 @@ function payslipForm(ctx, s) {
 // docs/superpowers/specs/2026-12-09-money-first-home-design.md): what used to be one Money view,
 // split up. Nothing in them changed.
 
+// This month once its payslip is in: what he got, the hours in it and any it missed.
+const paidStats = (p, today) => h('div', { class: 'mo-stats' },
+  stat(pounds2(p.net), `${p.day <= today ? 'got paid' : 'to be paid'}, ${dayText(p.day)}`),
+  stat(`${p.hours} h`, 'on the payslip'),
+  p.missing ? stat(`${p.missing} h`, 'missing', 'warn') : null);
+
+function paidBlock(p, today) {
+  const row = (label, sub, value, cls = '') => h('tr', { class: cls }, h('td', {}, label, sub ? h('small', {}, sub) : null), h('td', { class: 'n' }, value));
+  return h('div', { class: 'mo-paid' },
+    h('table', { class: 'mo-table' }, h('tbody', {},
+      row('Your shifts', `${dayText(p.from)} to ${dayText(p.to)}${p.to > today ? ', booked ones included' : ''}`, `${p.shiftHours} h`),
+      row('On the payslip', null, `${p.hours} h`),
+      p.missing ? row('Missing', p.missingGross != null ? `about ${pounds2(p.missingGross)} before tax and NI` : null, `${p.missing} h`, 'mo-total') : null,
+      p.next.hours ? row(`Booked for ${monthName(p.next.period)} so far`, p.next.net != null ? `~${pounds2(p.next.net)} on ${dayText(p.next.payday)}` : null, `${p.next.hours} h`) : null)),
+    p.missing ? h('p', { class: 'muted mo-note' }, 'When a corrected payslip comes, add it below: it replaces this one.') : null);
+}
+
 // Pay ⤢: Hours (shifts, what's booked, payslips, Add a payslip).
 export function renderPayBig(ctx) {
   const doc = ctx.store.doc();
   const today = ctx.store.today();
+  const p = payTile(doc, today, 0);
   const s = moneySummary(ctx.money?.() ?? null, doc, today);
   return h('div', { class: 'big money' },
-    h('div', { class: 'mo-stats' },
+    p.paid ? paidStats(p.paid, today) : h('div', { class: 'mo-stats' },
+      p.earned != null ? stat(`~${pounds2(p.earned)}`, `earned so far for ${monthName(p.period)}`) : null,
       stat(s.nextPay.net != null ? `~${pounds2(s.nextPay.net)}` : `${s.nextPay.hours} h`, `next pay, ${dayText(s.nextPay.payday)}`),
       stat(`${s.nextPay.hours} h`, 'in it')),
+    p.paid ? bigSection(`${monthName(p.paid.period)} pay`, paidBlock(p.paid, today)) : null,
     bigSection('Hours', hoursBlock(ctx, doc, today)));
 }
 
