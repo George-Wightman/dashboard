@@ -9,7 +9,7 @@ import { shortWeekday } from '../dates.js';
 import { gbp, categoryLabel, startDay } from '../money.js';
 import { hoursSummary, ordinal } from '../hours.js';
 import { forecastSettings, runForecast } from '../forecast.js';
-import { payTile, forecastLine, forecastRange, freshness, spendingTile, weeklyHours, spendingMonths } from '../home-money.js';
+import { payTile, forecastLine, forecastRange, freshness, spendingTile, weeklyHours, spendingMonths, smoothSegments } from '../home-money.js';
 import { catColour } from './money.js';
 
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
@@ -109,7 +109,7 @@ export function renderPayTile(ctx, { openPay } = {}) {
 // where the booked pay ends, a band between the pot at his last four weeks' hours and at a quiet
 // spell's (js/home-money.js forecastRange), and a faint line for no more shifts at all.
 function forecastChart(line, range) {
-  const W = 300, H = 108, L = 4, R = 4, T = 8, B = 18;
+  const W = 300, H = 116, L = 5, R = 5, T = 18, B = 18;
   const pts = line.points;
   const cases = range ? [range.recent, range.quiet, range.none] : [];
   const t = (d) => Date.parse(d);
@@ -118,23 +118,41 @@ function forecastChart(line, range) {
   const lo = Math.min(...pots), hi = Math.max(...pots);
   const X = (d) => L + ((t(d) - x0) / Math.max(x1 - x0, 1)) * (W - L - R);
   const Y = (v) => T + (1 - (v - lo) / Math.max(hi - lo, 1)) * (H - T - B);
-  const segs = [];
-  for (let i = 1; i < pts.length; i++) {
-    segs.push(svg('line', { x1: X(pts[i - 1].day), y1: Y(pts[i - 1].pot), x2: X(pts[i].day), y2: Y(pts[i].pot), class: `hm-line ${pts[i].kind}` }));
-  }
-  // The cases part from the last point that isn't a guess (the booked pay's month-end).
+  const at = (p) => ({ x: X(p.day), y: Y(p.pot) });
+  // One path per run of the same kind, so the dashes carry on across the months.
+  const runs = [];
+  smoothSegments(pts.map(at)).forEach((s, i) => {
+    const kind = pts[i + 1].kind;
+    if (runs.at(-1)?.kind === kind) runs.at(-1).d += s.curve;
+    else runs.push({ kind, d: `M${s.from}${s.curve}` });
+  });
+  const segs = runs.map((r) => svg('path', { d: r.d, class: `hm-line ${r.kind}` }));
+  // The cases part from the last point that isn't a guess (the booked pay's month-end, or the pot).
   const fork = [...pts].reverse().find((p) => p.kind !== 'trend');
-  const path = (c) => [fork, ...c.points].map((p) => `${X(p.day).toFixed(1)},${Y(p.pot).toFixed(1)}`);
-  const behind = range && fork && range.none.points.length ? [
-    svg('polygon', { class: 'hm-band', points: [...path(range.recent), ...path(range.quiet).reverse()].join(' ') }),
-    svg('polyline', { class: 'hm-none', points: path(range.none).join(' ') }),
+  const path = (points) => { const s = smoothSegments(points); return s.length ? `${s[0].from}${s.map((x) => x.curve).join('')}` : ''; };
+  const run = (c) => [fork, ...c.points.filter((p) => p.day >= pts.find((q) => q.kind === 'trend')?.day)].map(at);
+  const back = (c) => { // the lower edge, right to left: the same curve mirrored, then put back
+    const s = path(run(c).reverse().map((p) => ({ x: -p.x, y: p.y })));
+    return s.replace(/(-?[\d.]+),(-?[\d.]+)/g, (_, x, y) => `${-x},${y}`);
+  };
+  const behind = range && fork && run(range.none).length > 1 ? [
+    svg('path', { class: 'hm-band', d: `M${path(run(range.recent))}L${back(range.quiet)}Z` }),
+    svg('path', { class: 'hm-none', d: `M${path(run(range.none))}` }),
   ] : [];
-  const labels = pts.filter((p, i) => p.kind !== 'real' || i === 0).map((p) => svg('text', { x: X(p.day), y: H - 4, 'text-anchor': 'middle', class: 'hm-axis' }, monthName(p.day.slice(0, 7))));
+  // The first month, the pot's, and each month ahead; the end ones kept inside the chart.
+  const pot = pts.filter((p) => p.kind === 'real').at(-1);
+  const month = (p) => p.day.slice(0, 7);
+  const named = pts.filter((p, i) => p.kind !== 'real' || i === 0 || p === pot)
+    .filter((p, i, all) => month(p) !== month(all[i + 1] ?? { day: '' }));
+  const labels = named.map((p) => svg('text', { x: X(p.day), y: H - 4, 'text-anchor': p === pts[0] ? 'start' : p === pts.at(-1) ? 'end' : 'middle', class: 'hm-axis' }, monthName(month(p))));
+  // Where he is now: a dot on the pot, with the amount over it.
+  const now = pot ? at(pot) : null;
   return svg('svg', { class: 'hm-chart', viewBox: `0 0 ${W} ${H}`, role: 'img', 'aria-label': `Your money each month to ${dayMonth(line.start)}: ${gbp(line.end)} at the end` },
     lo < 0 && hi > 0 ? svg('line', { x1: L, x2: W - R, y1: Y(0), y2: Y(0), class: 'hm-zero' }) : null,
     behind,
     segs,
-    pts.length === 1 ? svg('circle', { cx: X(pts[0].day), cy: Y(pts[0].pot), r: 3, class: 'hm-dot' }) : null,
+    now ? [svg('circle', { cx: now.x, cy: now.y, r: 4, class: 'hm-dot' }, svg('title', {}, `Your pot on ${dayMonth(pot.day)}`)),
+      svg('text', { x: Math.min(Math.max(now.x, 18), W - 18), y: now.y - 9, 'text-anchor': 'middle', class: 'hm-fig' }, gbp(pot.pot))] : null,
     labels);
 }
 
@@ -159,6 +177,7 @@ export function renderForecastTile(ctx) {
   const line = forecastLine(money, fc, hoursSummary(doc, today).expected.period);
   const range = forecastRange({ money, doc, today, settings });
   const f = freshness(money, fc, today);
+  const has = (kind) => line.points.some((p) => p.kind === kind);
   const sample = (kind, label) => h('span', {}, svg('svg', { viewBox: '0 0 18 6', class: 'hm-sample' }, svg('line', { x1: 0, y1: 3, x2: 18, y2: 3, class: `hm-line ${kind}` })), label);
   return h('div', { class: 'tile-stack hm-forecast' },
     h('div', { class: 'hm-heroes' },
@@ -166,7 +185,7 @@ export function renderForecastTile(ctx) {
       // The low point only when it's below where he ends up: otherwise it's the same number twice.
       fc.lowest.pot < fc.end ? h('p', { class: 'hm-lowest' }, h('span', { class: 'hm-mid' }, gbp(fc.lowest.pot)), h('span', { class: 'tile-cap' }, `lowest, ${monthName(fc.lowest.month)}`)) : null),
     forecastChart(line, range),
-    h('div', { class: 'hm-key' }, sample('real', 'statements'), sample('booked', 'booked shifts'), sample('trend', `your set ${hrs(settings.hours)} a week`)),
+    h('div', { class: 'hm-key' }, has('real') ? sample('real', 'statements') : null, has('booked') ? sample('booked', 'booked shifts') : null, has('trend') ? sample('trend', `your set ${hrs(settings.hours)} a week`) : null),
     range ? rangeLine(range, fc.start) : null,
     // Which balance it starts from lives on the Forecast page; here only when it's out of date.
     f.stale ? h('p', { class: 'hm-fresh stale' }, `From your pot on ${dayMonth(f.potDay)}. Add statements to bring it up to date.`) : null);

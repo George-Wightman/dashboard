@@ -603,11 +603,11 @@ dialog.hebrew-log { width: min(400px, calc(100vw - 24px)); height: auto; margin:
 .hm-note { margin: 0; font-size: 14px; display: flex; align-items: center; gap: 8px; }
 .hm-slip { align-self: flex-start; font-weight: 700; }
 .hm-chart { width: 100%; height: auto; display: block; overflow: visible; }
-.hm-line { stroke: var(--viz-3); stroke-width: 3; stroke-linecap: round; fill: none; }
-.hm-line.booked { stroke-dasharray: 7 5; }
-.hm-line.trend { stroke-dasharray: 1 6; stroke-opacity: .9; }
+.hm-line { stroke: var(--viz-3); stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; fill: none; }
+.hm-line.booked { stroke-dasharray: 9 5; }
+.hm-line.trend { stroke-width: 2.5; stroke-dasharray: 5 5; stroke-opacity: .85; }
 .hm-zero { stroke: var(--tile-ink); stroke-opacity: .3; stroke-width: 1; }
-.hm-dot { fill: var(--viz-3); }
+.hm-dot { fill: var(--viz-3); stroke: var(--tile-bg, var(--dl-card)); stroke-width: 2; }
 .hm-band { fill: color-mix(in srgb, var(--viz-3) 20%, transparent); stroke: none; }
 .hm-none { fill: none; stroke: var(--tile-ink); stroke-opacity: .35; stroke-width: 1.5; stroke-dasharray: 3 4; }
 .hm-range { margin: 0; font-size: 13px; color: var(--muted); }

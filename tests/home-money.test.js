@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { payTile, forecastLine, freshness, spendingTile, forecastRange, weeklyHours, spendingMonths } from '../js/home-money.js';
+import { payTile, forecastLine, freshness, spendingTile, forecastRange, weeklyHours, spendingMonths, smoothSegments } from '../js/home-money.js';
 import { PAY_ID, payslipId, averageHours, quietHours } from '../js/hours.js';
 import { START_ID } from '../js/money.js';
 import { emptyMoney } from '../js/money.js';
@@ -170,4 +170,26 @@ test('spendingMonths: regular spending a month, back to where the statements sta
   assert.ok(months.every((x) => x.full));
   assert.equal(spendingMonths(m, '2026-10', 2).length, 2);
   assert.equal(spendingMonths(m, '2026-11', 6).at(-1).full, false);
+});
+
+test('Forecast line: a month-end days after the balance is left out, unless it is all there is', () => {
+  const m = { ...emptyMoney(), balances: [{ day: '2026-11-30', total: 100000 }, { day: '2026-12-28', total: 150000 }] };
+  const rows = [{ month: '2026-12', pot: 145000 }, { month: '2027-01', pot: 140000 }, { month: '2027-02', pot: 160000 }];
+  const fc = { from: { day: '2026-12-28', total: 150000 }, rows, end: 160000, lowest: rows[1], start: '2027-03-01' };
+  assert.deepEqual(forecastLine(m, fc, '2026-12').points.map((p) => [p.day, p.kind]),
+    [['2026-11-30', 'real'], ['2026-12-28', 'real'], ['2027-01-31', 'trend'], ['2027-02-28', 'trend']]);
+  assert.equal(forecastLine(m, { ...fc, rows: rows.slice(0, 1) }, '2026-12').points.at(-1).day, '2026-12-31');
+});
+
+test('smoothSegments: joins every point and never swings past a high or a low', () => {
+  const pts = [{ x: 0, y: 10 }, { x: 10, y: 40 }, { x: 30, y: 40 }, { x: 40, y: 5 }];
+  const segs = smoothSegments(pts);
+  assert.equal(segs.length, 3);
+  segs.forEach((s, i) => {
+    const n = s.curve.match(/-?[\d.]+/g).map(Number);
+    assert.deepEqual(n.slice(4), [pts[i + 1].x, pts[i + 1].y]);
+    const [a, b] = [pts[i].y, pts[i + 1].y].sort((x, y) => x - y);
+    for (const y of [n[1], n[3]]) assert.ok(y >= a && y <= b, `${y} is outside ${a}–${b}`);
+  });
+  assert.deepEqual(smoothSegments([{ x: 0, y: 1 }]), []);
 });

@@ -52,7 +52,10 @@ test('runForecast: from the latest balance, pay at his hours, spending, flights 
   const settings = { hours: 10, spend: { groceries: 30000 }, flights: { count: 3, price: 6000 }, oneOffs: [{ id: 'x', label: 'Car sale', amount: 50000, month: '2026-12', on: true }] };
   const f = runForecast({ money: m, doc: d, today: '2026-11-05', settings });
   assert.deepEqual(f.rows.map((r) => r.month), ['2026-10', '2026-11', '2026-12', '2027-01']);
-  assert.equal(f.rows[0].spend, 6000 * 3 / 4); // October: no days left after the balance, a quarter of the flights
+  // The flights go by the days left (92 from 1 November): none on October, all of them by January.
+  assert.equal(f.rows[0].spend, 0);
+  assert.equal(f.rows[1].spend, 30000 + Math.round(18000 * 30 / 92));
+  assert.equal(f.rows.reduce((t, r) => t + r.spend, 0), 3 * 30000 + 18000);
   // December's pay period runs 24 Nov – 23 Dec: 30 days at 10 h a week.
   assert.equal(f.rows[2].pay, Math.round((10 / 7) * 30 * 10 * 100));
   assert.equal(f.rows[2].oneOff, 50000);
