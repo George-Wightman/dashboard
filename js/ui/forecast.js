@@ -11,6 +11,7 @@ import { svg, tip } from './svg.js';
 import { gbp, categoryLabel } from '../money.js';
 import { hoursSummary } from '../hours.js';
 import { shortDate, addDays, daysInMonth } from '../dates.js';
+import { drawsMonthEnd } from '../home-money.js';
 import { FORECAST_ID, SAFE_PENCE, BAND, WEEKS_A_MONTH, bookedAhead, forecastSettings, forecastPresets, matchingPreset, withPreset, statementAverage, statementSplit, runForecast, hoursFor, monthlySpend, monthlyAway } from '../forecast.js';
 
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
@@ -29,18 +30,22 @@ function chart(f, lo, hi) {
   const all = [...f.rows, ...lo.rows, ...hi.rows].map((r) => r.pot);
   let min = Math.min(0, f.from.total, ...all), max = Math.max(SAFE_PENCE, f.from.total, ...all);
   if (max === min) max = min + 10000;
-  const n = f.rows.length;
-  const X = (i) => L + (n <= 1 ? 0.5 : i / n) * (W - L - R);
+  // Points sit at their real dates, and a month-end within days of the balance has none of its own, so
+  // a few days' spending never draws as a sharp step (js/home-money.js forecastLine).
+  const end = (m) => `${m}-${String(daysInMonth(`${m}-01`)).padStart(2, '0')}`;
+  const t0 = Date.parse(f.from.day), t1 = Date.parse(end(f.rows.at(-1).month));
+  const X = (day) => L + (t1 > t0 ? Math.max(0, Date.parse(day) - t0) / (t1 - t0) : 0.5) * (W - L - R);
+  const drawn = (run) => [{ day: f.from.day, pot: f.from.total }, ...run.rows.filter((r, i) => drawsMonthEnd(f.from.day, end(r.month), i === run.rows.length - 1)).map((r) => ({ day: end(r.month), pot: r.pot, month: r.month }))];
   const Y = (v) => T + (1 - (v - min) / (max - min)) * (H - T - B);
   const step = niceStep(max - min);
   const grid = [];
   for (let v = Math.ceil(min / step) * step; v <= max; v += step) grid.push(svg('line', { x1: L, x2: W - R, y1: Y(v), y2: Y(v), class: 'mo-grid' }), svg('text', { x: L - 6, y: Y(v) + 4, 'text-anchor': 'end', class: 'mo-axis' }, gbp(v)));
-  // Point 0 is the balance the forecast starts from; point i+1 is the end of month i.
-  const pts = (run) => [[X(0), Y(f.from.total)], ...run.rows.map((r, i) => [X(i + 1), Y(r.pot)])];
+  // The first point is the balance the forecast starts from; the rest are month-ends.
+  const pts = (run) => drawn(run).map((p) => [X(p.day), Y(p.pot)]);
   const line = (run) => pts(run).map(([x, y], i) => `${i ? 'L' : 'M'}${x},${y}`).join(' ');
   const band = [...pts(hi), ...pts(lo).reverse()].map(([x, y], i) => `${i ? 'L' : 'M'}${x},${y}`).join(' ') + 'Z';
-  // Month i runs from point i to point i+1; shade it by the share of its days in Salzburg.
-  const away = f.rows.map((r, i) => (r.awayDays ? svg('rect', { x: X(i), y: T, width: X(i + 1) - X(i), height: H - T - B, class: 'fc-away',
+  // Each month's days are shaded by the share of its days in Salzburg.
+  const away = f.rows.map((r) => (r.awayDays ? svg('rect', { x: X(addDays(`${r.month}-01`, -1)), y: T, width: X(end(r.month)) - X(addDays(`${r.month}-01`, -1)), height: H - T - B, class: 'fc-away',
     'fill-opacity': (0.1 + 0.14 * r.awayDays / daysInMonth(`${r.month}-01`)).toFixed(3) }, tip(`${monthName(r.month)}: ${r.awayDays} day${r.awayDays === 1 ? '' : 's'} in Salzburg`)) : null));
   return svg('svg', { class: 'mo-chart fc-chart', viewBox: `0 0 ${W} ${H}`, role: 'img', 'aria-label': `Your money each month to ${monthName(f.rows.at(-1).month)}: ${gbp(f.end)} at the end` },
     away,
@@ -50,9 +55,9 @@ function chart(f, lo, hi) {
     svg('line', { x1: L, x2: W - R, y1: Y(SAFE_PENCE), y2: Y(SAFE_PENCE), class: 'fc-safe' }),
     svg('text', { x: W - R, y: Y(SAFE_PENCE) - 5, 'text-anchor': 'end', class: 'mo-axis fc-safe-label' }, 'a month in hand'),
     svg('path', { d: line(f), class: 'fc-line' }),
-    pts(f).map(([x, y], i) => svg('circle', { cx: x, cy: y, r: 4.5, class: (i ? f.rows[i - 1].pot : f.from.total) < 0 ? 'fc-dot neg' : 'fc-dot' },
-      tip(i ? `End of ${monthName(f.rows[i - 1].month, true)}: ${gbp(f.rows[i - 1].pot)}` : `${shortDate(f.from.day)}: ${gbp(f.from.total)}`))),
-    pts(f).map(([x], i) => svg('text', { x, y: H - 6, 'text-anchor': 'middle', class: 'mo-axis' }, i ? monthName(f.rows[i - 1].month) : shortDate(f.from.day))));
+    drawn(f).map((p) => svg('circle', { cx: X(p.day), cy: Y(p.pot), r: 4.5, class: p.pot < 0 ? 'fc-dot neg' : 'fc-dot' },
+      tip(p.month ? `End of ${monthName(p.month, true)}: ${gbp(p.pot)}` : `${shortDate(p.day)}: ${gbp(p.pot)}`))),
+    drawn(f).map((p, i, all) => svg('text', { x: X(p.day), y: H - 6, 'text-anchor': i && i === all.length - 1 ? 'end' : 'middle', class: 'mo-axis' }, p.month ? monthName(p.month) : shortDate(p.day))));
 }
 
 // A labelled slider: `fmt` shows the value, `onInput` repaints, `onChange` saves.
