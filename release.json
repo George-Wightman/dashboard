@@ -1,5 +1,5 @@
 {
-  "id": "84694566935fb47b263b1c8d72bde54fd31bc60407da311ff8916b87cce465c4",
+  "id": "a14e2265335168996f1f82d2a711d032d845ad9ca3e3bde932b56ddeb13f9a69",
   "files": {
     "./": "6a04bafc44a1d4c27a26fe5e193e5721ab7b5e29c49d32b672e945c88c215b3b",
     "index.html": "6a04bafc44a1d4c27a26fe5e193e5721ab7b5e29c49d32b672e945c88c215b3b",
@@ -82,7 +82,7 @@
     "js/photos.js": "8664dd5c14d7b9af2a7f4ef1dbe1153330b0bf69f8aec67087f0d21a7ee45b7d",
     "js/ui/snap.js": "51bec473b246c165a8ec325431ff72db0eee0b4438b67cd18081ae0151956bac",
     "js/ui/fuel.js": "690a49df83bf72c001092acf2fab415ef40879e010a5c56c8f8c0164c6b4cef9",
-    "js/coach.js": "70abc1b8fea10874b8c92d5dead1ea1c744b2a3de9baddca32ef51eb4140be8f",
+    "js/coach.js": "232390487a4e43f00fa67e2fbac345517679decd9b5b0ca2c5a45f1bdd70439c",
     "js/ui/coach.js": "c3461d40d682447abd43ef3988cb66bad4c7c559fb92104e8992dd64ac375d3b",
     "js/ui/hebrewlog.js": "3412694decfb7ffe2de5592515f0ac69c5ce0c829374fde4cb0519d7e22b7db9",
     "js/travel.js": "7d8f5f622fc64fbf6bd8d35801f2e0fdf30f3794748ec3983190160fbe06df5f",
@@ -121,7 +121,8 @@
     "js/letter.js": "c9846d4547940151a97707970b397569a4bde59ff10e467c2cabbc86188b3ef2",
     "js/ui/letter.js": "ba95b2cf9e9cb33cdfca992fdab3f5ed527bbd78857db06e898ed509d03d98fa",
     "js/docstore.js": "968eb4b3c9e3e9f267b27140a94a68b926791a59438a7b183d5b56eb37f15e91",
-    "js/jobs.js": "f63a21def4e67eae954ac1ae9e37e7f38fe8964c84054a0ee7d45b6c2785d556",
+    "js/jobs.js": "adb7c243c0a3d56e3ab79ed8abc5ca1ac10f0e06929768072065017819996b08",
+    "js/library.js": "edc9e57e2cddcf1c6c65b1451aa1e327c87a6a487c86dd644ed65263f77f4fc6",
     "js/ui/timedrag.js": "b83bec8f7ca062de72f4f74df78cccbd0482299750d20955b24e4eebd4246885",
     "js/glance.js": "6fc9a616d2b9f7f64bdf6bbe7b958ca8d4c8950912d1df5991cf984fa169bb6d",
     "js/map/hex.js": "0a6f49b322848397a07cc86c6f49020af743d0157661664e39d2cb5fd5d318fe",

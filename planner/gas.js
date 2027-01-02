@@ -21,6 +21,7 @@ import { at } from './time.js';
 import { tagPrompt, readArea } from './tag.js';
 import { syncHevy } from './hevy.js';
 import { syncRoutines } from './routines.js';
+import { syncLibrary } from './library.js';
 import { syncHealth } from './health.js';
 import { recordShifts } from './work.js';
 import { recordUpcoming } from './hours.js';
@@ -304,9 +305,11 @@ export function createPlanner({
     put('HEVY_TRIED', now().getTime());
     const s = await syncHevy({ fetch, key, store, now, dayStartHour: dayStartHour(), scrub: clean });
     if (s.lastError) { log(`Hevy: ${s.lastError}`); return; }
-    // Then the coach's sessions into Hevy as routines (the only thing written there).
+    // Then the coach's sessions into Hevy as routines, and the routines George keeps.
     const r = await syncRoutines({ fetch, key, store, now, dayStartHour: dayStartHour(), scrub: clean });
     if (r.lastError) log(`Hevy routines: ${r.lastError}`);
+    const l = await syncLibrary({ fetch, key, store, now, scrub: clean });
+    if (l.lastError) log(`Hevy standing routines: ${l.lastError}`);
   }
 
   // Google Health after Hevy, so its records can tell which of its runs Hevy already has. Hourly:

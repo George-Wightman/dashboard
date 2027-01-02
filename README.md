@@ -120,7 +120,7 @@ You run your own routines in Hevy, in the usual two-hour Gym blocks on your cale
 only reads them: a workout ticks Gym, moves the Gym block to when you trained, and its cardio minutes
 count towards the Cardio target; runs and rides from your watch or Strava count too (Google Health).
 **Body** shows your lifts and the week's cardio. Ask Claude how training is going and it reads the
-same numbers; it doesn't write sessions. (The Coach that wrote sessions into Hevy was retired in
+same numbers; it doesn't write sessions, and makes a Hevy routine only when you ask for one. (The Coach that wrote sessions into Hevy was retired in
 Nov 2026.)
 
 Not medical advice: your own professionals have the final say.
@@ -459,7 +459,9 @@ phone's clock. The sky follows your device too (anywhere on Central European tim
 ## Hevy
 
 The same script reads your Hevy workouts (Hevy Pro's API) every 10 minutes. It never writes a
-workout and never touches your routines. (The retired Coach could put a dated session into a
+workout and never touches the routines you made. Ask Claude for a routine and it puts one in a *My
+routines* folder there, with any exercise Hevy doesn't have yet; what you then change in it yourself
+stays, until you ask Claude to change it. (The retired Coach could put a dated session into a
 *Dashboard* folder as a routine; nothing writes those any more.)
 
 - **A workout ticks Gym**, and the Gym block in your calendar moves to when you actually trained.

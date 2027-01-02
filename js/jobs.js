@@ -4,6 +4,7 @@
 import { plannerStatus, plannerLastRun, momentLabel } from './calendar.js';
 import { gymStatus } from './gym.js';
 import { routinesOf } from './coach.js';
+import { libraryOf, libraryState } from './library.js';
 import { CHECKIN_STATUS } from './checkins.js';
 
 // The planner rewrites its status at least hourly (planner/gas.js heartbeat), so 70 minutes without
@@ -68,6 +69,12 @@ export function jobLines(doc, now = new Date()) {
   if (doc?.gym?.routines?.status === 'active') {
     const r = routinesOf(doc);
     out.push({ name: 'Sessions into Hevy', ok: !r.lastError, line: r.lastError ?? `${Object.keys(r.byRoutine ?? {}).length} routines in the Dashboard folder` });
+  }
+  const kept = Object.keys(libraryOf(doc));
+  if (kept.length) {
+    const l = libraryState(doc);
+    const there = kept.filter((k) => l.byKey?.[k]).length;
+    out.push({ name: 'Routines into Hevy', ok: !l.lastError, line: l.lastError ?? `${there} of ${kept.length} in the My routines folder` });
   }
   const checkins = doc?.calendar?.[CHECKIN_STATUS];
   if (checkins?.status === 'active' && checkins.lastRun) {

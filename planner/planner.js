@@ -1,5 +1,5 @@
 // Dashboard calendar planner — built by `npm run build-planner` from planner/ and js/. Don't edit by hand.
-var PLANNER_BUILD = '284c6111';
+var PLANNER_BUILD = '61713de2';
 
 // ---- planner/shims.js
 const __planner_shims = (() => {
@@ -3344,7 +3344,7 @@ function notesWith(item, session) {
 
 const words = (s) => new Set(norm(s).replace(/[()]/g, ' ').split(/[^a-z0-9]+/).filter(Boolean));
 
-function closest(name, templates, count = 3) {
+function closestExercises(name, templates, count = 3) {
   const want = words(name);
   return Object.values(templates)
     .map((t) => ({ title: t[0], score: [...words(t[0])].filter((w) => want.has(w)).length }))
@@ -3360,7 +3360,7 @@ function checkExercise(ex, i, byTitle, templates) {
   if (typeof ex.name !== 'string' || !ex.name.trim()) throw new Error(`${at} needs a name`);
   const hit = byTitle.get(norm(ex.name));
   if (!hit) {
-    const near = closest(ex.name, templates);
+    const near = closestExercises(ex.name, templates);
     throw new Error(`"${ex.name.trim()}" isn't one of Hevy's exercises.${near.length ? ` Closest: ${near.join(', ')}` : ''}`);
   }
   const [tpl, title] = hit;
@@ -3545,7 +3545,7 @@ function nextSession(doc, today) {
   const done = (t) => Object.values(doc?.logs ?? {}).some((l) => l.status === 'active' && l.kind === 'done' && l.itemId === t.id);
   return sessionTasks(doc, today, addDays(today, 13)).find((t) => !done(t)) ?? null;
 }
-return { BACK, BACK_UNTIL_HOUR, sessionLines, sessionText, ownNotes, notesWith, checkSession, routineBody, isHinge, backFlag, backScores, readyMarks, sessionTasks, routinesOf, routineFor, sessionWorkout, backRowState, soreRun, soreFlagText, nextSession };
+return { BACK, BACK_UNTIL_HOUR, sessionLines, sessionText, ownNotes, notesWith, closestExercises, checkSession, routineBody, isHinge, backFlag, backScores, readyMarks, sessionTasks, routinesOf, routineFor, sessionWorkout, backRowState, soreRun, soreFlagText, nextSession };
 })();
 
 // ---- js/data.js
@@ -6637,7 +6637,7 @@ return { tagPrompt, readArea };
 const __planner_hevy = (() => {
 // Hevy, for the planner's run: George's workouts copied into the dashboard's `gym` map, and the
 // ticks and cardio minutes they give. Read only — nothing is sent to Hevy here but the key, in its
-// header (the coach's routines are written by planner/routines.js). `fetch` is the app's (in Apps Script, planner/shims.js's, over UrlFetchApp). A failure is
+// header (routines are written by planner/routines.js and planner/library.js). `fetch` is the app's (in Apps Script, planner/shims.js's, over UrlFetchApp). A failure is
 // kept as a sentence in the gym's status for the dashboard and never stops the planner.
 
 const { workoutRecord, workouts, gymConfig, gymStatus, templatesOf, gymHabitId, cardioQuotaId, cardioOf, KEEP_SETS_DAYS, RECORD_SHAPE } = __js_gym;
@@ -6842,8 +6842,8 @@ return { HEVY, BACKFILL_PAGES, syncHevy };
 const __planner_routines = (() => {
 // The coach's sessions into Hevy, for the planner's run: each session Claude wrote on a dated task
 // (js/coach.js) for the coming 7 days becomes a routine in George's "Dashboard" folder, so he
-// starts it in Hevy with the weights filled in. The only thing the planner ever writes to Hevy, and
-// only in that folder. Hevy's API can't delete a routine, so they're a small pool: a routine whose
+// starts it in Hevy with the weights filled in. This only writes
+// in that folder; the routines he keeps are planner/library.js's. Hevy's API can't delete a routine, so they're a small pool: a routine whose
 // session has passed or gone is rewritten for the next one, and one he deleted in the app is
 // noticed (a daily look-up) and made again. The pool is the `gym` record
 // `routines`; a failure is a sentence in it and never stops the planner.
@@ -6871,9 +6871,12 @@ async function call(fetch, key, method, path, body) {
   } catch {
     throw new HevyError("Couldn't reach Hevy");
   }
-  if (res.status === 401 || res.status === 403) throw new HevyError("Hevy refused the key — check HEVY_KEY in the planner script's properties");
   let data = null;
   try { data = await res.json(); } catch { /* answered without JSON */ }
+  // A 403 is the key's, unless Hevy says it's one of its limits (custom exercises, routines).
+  if (res.status === 401 || (res.status === 403 && !/limit/i.test(String(data?.error ?? '')))) {
+    throw new HevyError("Hevy refused the key — check HEVY_KEY in the planner script's properties");
+  }
   if (!res.ok) {
     const said = typeof data?.error === 'string' ? `: ${data.error.slice(0, 200)}` : '';
     const err = new HevyError(`it answered ${res.status}${said}`);
@@ -6913,15 +6916,15 @@ async function strays(fetch, key, folderId, known) {
   return out;
 }
 
-async function findFolder(fetch, key) {
+async function findFolder(fetch, key, title = FOLDER) {
   for (let page = 1, count = 1; page <= count && page <= FOLDER_PAGES; page++) {
     const r = await call(fetch, key, 'GET', `/routine_folders?page=${page}&pageSize=10`);
-    const hit = (r?.routine_folders ?? []).find((f) => String(f?.title ?? '').trim() === FOLDER);
+    const hit = (r?.routine_folders ?? []).find((f) => String(f?.title ?? '').trim() === title);
     if (hit) return hit.id;
     count = Math.max(0, Math.floor(Number(r?.page_count) || 0));
   }
-  const made = first((await call(fetch, key, 'POST', '/routine_folders', { routine_folder: { title: FOLDER } }))?.routine_folder);
-  if (made?.id == null) throw new HevyError("Hevy's reply to making the Dashboard folder didn't make sense");
+  const made = first((await call(fetch, key, 'POST', '/routine_folders', { routine_folder: { title } }))?.routine_folder);
+  if (made?.id == null) throw new HevyError("Hevy's reply to making the " + title + " folder didn't make sense");
   return made.id;
 }
 
@@ -7005,7 +7008,243 @@ async function syncRoutines({ fetch, key, store, now = () => new Date(), dayStar
   store.putGym('routines', state, 'planner');
   return state;
 }
-return { FOLDER, routineTitle, syncRoutines };
+return { FOLDER, HevyError, call, gone, first, routineTitle, hash, findFolder, syncRoutines };
+})();
+
+// ---- js/library.js
+const __js_library = (() => {
+// Standing Hevy routines: ones George keeps and starts whenever he likes, such as every band exercise
+// for the upper body, with no day and no task. Claude writes one when he asks for it (the `routine`
+// op) into the `gym` record `library`; planner/library.js puts it into Hevy, making any exercise of
+// its own Hevy doesn't have yet, and keeps what it did in `library-state`. Pure.
+
+const { closestExercises } = __js_coach;
+
+const norm = (s) => String(s ?? '').trim().toLowerCase();
+const isInt = (n, lo, hi) => Number.isInteger(n) && n >= lo && n <= hi;
+const live = (r) => (r && r.status === 'active' ? r : null);
+
+const LIBRARY_MAX = 30; // exercises in one routine
+// Hevy's own words for an exercise made through its API, by what its set records.
+const MAKE_TYPES = Object.freeze(['weight_reps', 'reps_only', 'duration']);
+const MUSCLES = Object.freeze(['abdominals', 'shoulders', 'biceps', 'triceps', 'forearms', 'quadriceps', 'hamstrings', 'calves', 'glutes',
+  'abductors', 'adductors', 'lats', 'upper_back', 'traps', 'lower_back', 'chest', 'cardio', 'neck', 'full_body', 'other']);
+const EQUIPMENT = Object.freeze(['none', 'barbell', 'dumbbell', 'kettlebell', 'machine', 'plate', 'resistance_band', 'suspension', 'other']);
+
+const libraryOf = (doc) => live(doc?.gym?.library)?.routines ?? {};
+const libraryState = (doc) => live(doc?.gym?.['library-state']) ?? { folderId: null, byKey: {}, made: {}, tried: null, lastError: null };
+
+// { title (lower case): [id, title, type] } from { id: [title, type, muscle] }.
+const byTitle = (templates) => new Map(Object.entries(templates ?? {}).map(([id, t]) => [norm(t?.[0]), [id, t[0], t[1]]]));
+
+function checkMake(make, name) {
+  if (!make || typeof make !== 'object' || Array.isArray(make)) throw new Error(`${name}: make is { type, muscle, other, equipment }`);
+  if (!MAKE_TYPES.includes(make.type)) throw new Error(`${name}: make.type is one of ${MAKE_TYPES.join(', ')}`);
+  if (!MUSCLES.includes(make.muscle)) throw new Error(`${name}: make.muscle is one of ${MUSCLES.join(', ')}`);
+  const other = make.other ?? [];
+  if (!Array.isArray(other) || other.some((m) => !MUSCLES.includes(m))) throw new Error(`${name}: make.other is a list from ${MUSCLES.join(', ')}`);
+  const equipment = make.equipment ?? 'none';
+  if (!EQUIPMENT.includes(equipment)) throw new Error(`${name}: make.equipment is one of ${EQUIPMENT.join(', ')}`);
+  return { type: make.type, muscle: make.muscle, other: [...other], equipment };
+}
+
+function checkExercise(ex, i, titles, templates) {
+  if (!ex || typeof ex !== 'object' || typeof ex.name !== 'string' || !ex.name.trim()) throw new Error(`Exercise ${i + 1} needs a name`);
+  const hit = titles.get(norm(ex.name));
+  const name = hit ? hit[1] : ex.name.trim();
+  if (!hit && ex.make == null) {
+    const near = closestExercises(name, templates);
+    throw new Error(`"${name}" isn't one of Hevy's exercises — give it a make to add it.${near.length ? ` Closest: ${near.join(', ')}` : ''}`);
+  }
+  const make = ex.make != null ? checkMake(ex.make, name) : null;
+  const type = hit ? hit[2] : make.type;
+  const timed = type === 'duration';
+  if (!isInt(ex.sets, 1, 10)) throw new Error(`${name}: sets is a whole number from 1 to 10`);
+  const out = { name, sets: ex.sets };
+  if (timed) {
+    if (!isInt(ex.seconds, 1, 3600)) throw new Error(`${name}: it's timed, so give seconds`);
+    out.seconds = ex.seconds;
+  } else {
+    const r = ex.repRange;
+    if (!Array.isArray(r) || r.length !== 2 || !isInt(r[0], 1, 50) || !isInt(r[1], 1, 50) || r[0] >= r[1]) throw new Error(`${name}: repRange is [low, high], 1 to 50`);
+    out.repRange = [...r];
+  }
+  if (ex.kg != null) {
+    if (type === 'reps_only' || timed) throw new Error(`${name}: Hevy records no weight for it — leave out kg`);
+    if (typeof ex.kg !== 'number' || !(ex.kg >= 0 && ex.kg <= 500)) throw new Error(`${name}: kg is a weight from 0 to 500`);
+    out.kg = ex.kg;
+  }
+  if (ex.restSec != null) {
+    if (!isInt(ex.restSec, 0, 600)) throw new Error(`${name}: restSec is 0 to 600 seconds`);
+    out.restSec = ex.restSec;
+  }
+  if (ex.note != null) {
+    if (typeof ex.note !== 'string' || ex.note.length > 300) throw new Error(`${name}: note is a sentence or two`);
+    if (ex.note.trim()) out.note = ex.note.trim();
+  }
+  if (make) out.make = make;
+  return out;
+}
+
+// A routine as Claude wrote it, checked and tidied. Throws a sentence.
+function checkRoutine(routine, templates) {
+  if (!routine || typeof routine !== 'object' || Array.isArray(routine)) throw new Error('A routine is { title, note, exercises: [...] }');
+  if (typeof routine.title !== 'string' || !routine.title.trim() || routine.title.length > 60) throw new Error('A routine needs a short title');
+  if (routine.note != null && (typeof routine.note !== 'string' || routine.note.length > 600)) throw new Error("The routine's note is a few sentences");
+  const list = routine.exercises;
+  if (!Array.isArray(list) || !list.length || list.length > LIBRARY_MAX) throw new Error(`A routine has 1 to ${LIBRARY_MAX} exercises`);
+  const titles = byTitle(templates);
+  const exercises = list.map((ex, i) => checkExercise(ex, i, titles, templates));
+  const seen = new Set();
+  for (const ex of exercises) {
+    if (seen.has(norm(ex.name))) throw new Error(`${ex.name} is in the routine twice`);
+    seen.add(norm(ex.name));
+  }
+  return { title: routine.title.trim(), note: routine.note?.trim() ?? '', exercises };
+}
+
+// A new exercise as Hevy is sent it (POST /v1/exercise_templates).
+const exerciseBody = (ex) => ({
+  exercise: { title: ex.name, exercise_type: ex.make.type, equipment_category: ex.make.equipment, muscle_group: ex.make.muscle, other_muscles: ex.make.other },
+});
+
+// The routine as Hevy is sent it (POST; PUT leaves out the folder). `idOf` gives an exercise's template id.
+const libraryBody = (routine, idOf, folderId) => ({
+  routine: {
+    title: routine.title,
+    ...(folderId != null ? { folder_id: folderId } : {}),
+    notes: routine.note,
+    exercises: routine.exercises.map((ex) => ({
+      exercise_template_id: idOf(ex.name),
+      superset_id: null,
+      rest_seconds: ex.restSec ?? null,
+      notes: ex.note ?? '',
+      sets: Array.from({ length: ex.sets }, () => ({
+        type: 'normal',
+        weight_kg: ex.kg ?? null,
+        reps: null,
+        distance_meters: null,
+        duration_seconds: ex.seconds ?? null,
+        custom_metric: null,
+        rep_range: ex.repRange ? { start: ex.repRange[0], end: ex.repRange[1] } : null,
+      })),
+    })),
+  },
+});
+return { LIBRARY_MAX, MAKE_TYPES, MUSCLES, EQUIPMENT, libraryOf, libraryState, byTitle, checkRoutine, exerciseBody, libraryBody };
+})();
+
+// ---- planner/library.js
+const __planner_library = (() => {
+// George's standing routines into Hevy, for the planner's run (js/library.js). Each is sent once, and
+// again only when Claude changes it, so what he edits in Hevy himself stays until then. They go in a
+// folder of their own: planner/routines.js reuses any routine it finds in the "Dashboard" folder.
+// Hevy's API deletes nothing, so an exercise or a routine is looked for by name before it's made. A
+// failure is a sentence in `library-state` and never stops the planner.
+
+const { libraryOf, libraryState, libraryBody, exerciseBody, byTitle } = __js_library;
+const { stableStringify } = __js_doc;
+const { HevyError, call, first, gone, hash, findFolder } = __planner_routines;
+
+const LIBRARY_FOLDER = 'My routines';
+const PAGES = 30;
+const RETRY_MS = 30 * 60000;
+
+const norm = (s) => String(s ?? '').trim().toLowerCase();
+const pages = (r) => Math.max(0, Math.floor(Number(r?.page_count) || 0));
+
+async function listTemplates(fetch, key) {
+  const list = {};
+  for (let page = 1, count = 1; page <= count && page <= PAGES; page++) {
+    const r = await call(fetch, key, 'GET', `/exercise_templates?page=${page}&pageSize=100`);
+    if (!Array.isArray(r?.exercise_templates)) throw new HevyError("Hevy's exercise list didn't make sense");
+    for (const x of r.exercise_templates) {
+      if (x && typeof x.id === 'string') list[x.id] = [String(x.title ?? ''), String(x.type ?? ''), String(x.primary_muscle_group ?? '')];
+    }
+    count = pages(r);
+  }
+  return list;
+}
+
+// A routine of this title already in the folder: one whose reply never reached the planner.
+async function findRoutine(fetch, key, folderId, title, known) {
+  for (let page = 1, count = 1; page <= count && page <= PAGES; page++) {
+    const r = await call(fetch, key, 'GET', `/routines?page=${page}&pageSize=10`);
+    const hit = (r?.routines ?? []).find((x) => x?.id != null && x.folder_id === folderId && norm(x.title) === norm(title) && !known.has(String(x.id)));
+    if (hit) return String(hit.id);
+    count = pages(r);
+  }
+  return null;
+}
+
+// One run. Returns the state as it now stands.
+async function syncLibrary({ fetch, key, store, now = () => new Date(), scrub = (s) => s }) {
+  const prev = libraryState(store.doc());
+  const wanted = Object.entries(libraryOf(store.doc())).map(([k, r]) => [k, r, hash(stableStringify(r))]);
+  const todo = wanted.filter(([k, , sig]) => prev.byKey?.[k]?.hash !== sig);
+  if (!todo.length) return prev;
+  // While the same routines keep failing they're tried every half hour, not every run.
+  const asked = hash(todo.map(([, , sig]) => sig).join());
+  if (prev.lastError && prev.asked === asked && now().getTime() - Date.parse(prev.tried) < RETRY_MS) return prev;
+  const state = { folderId: prev.folderId ?? null, byKey: structuredClone(prev.byKey ?? {}), made: { ...prev.made }, asked, tried: now().toISOString(), lastError: null };
+  const problems = [];
+  try {
+    let templates = await listTemplates(fetch, key);
+    let titles = byTitle(templates);
+    let added = false;
+    for (const ex of todo.flatMap(([, r]) => r.exercises)) {
+      // `made` is every exercise this has asked Hevy for, so one Hevy is slow to list isn't made twice.
+      if (!ex.make || titles.has(norm(ex.name)) || Object.hasOwn(state.made, norm(ex.name))) continue;
+      try {
+        const r = await call(fetch, key, 'POST', '/exercise_templates', exerciseBody(ex));
+        state.made[norm(ex.name)] = typeof r?.id === 'string' ? r.id : '';
+        added = true;
+      } catch (e) {
+        if (!e.status) throw e;
+        problems.push(`Hevy wouldn't add the exercise ${ex.name} (${e.message})`);
+      }
+    }
+    if (added) {
+      templates = await listTemplates(fetch, key);
+      titles = byTitle(templates);
+      store.putGym('templates', { list: templates });
+    }
+    const idOf = (name) => titles.get(norm(name))?.[0] || state.made[norm(name)] || null;
+    for (const [k, routine, sig] of todo) {
+      const missing = routine.exercises.filter((ex) => !idOf(ex.name));
+      if (missing.length) {
+        problems.push(`${JSON.stringify(routine.title)} is waiting for ${missing.map((ex) => ex.name).join(', ')}, not in Hevy's exercise list`);
+        continue;
+      }
+      let id = state.byKey[k]?.id ?? null;
+      try {
+        if (!id) {
+          if (state.folderId == null) state.folderId = await findFolder(fetch, key, LIBRARY_FOLDER);
+          id = await findRoutine(fetch, key, state.folderId, routine.title, new Set(Object.values(state.byKey).map((v) => v.id)));
+        }
+        if (id) {
+          await call(fetch, key, 'PUT', `/routines/${encodeURIComponent(id)}`, libraryBody(routine, idOf));
+        } else {
+          const made = first((await call(fetch, key, 'POST', '/routines', libraryBody(routine, idOf, state.folderId)))?.routine);
+          if (typeof made?.id !== 'string' && typeof made?.id !== 'number') throw new HevyError("Hevy's reply to a new routine didn't make sense");
+          id = String(made.id);
+        }
+        state.byKey[k] = { id, hash: sig, at: now().toISOString() };
+      } catch (e) {
+        if (!e.status) throw e;
+        if (gone(e)) delete state.byKey[k]; // deleted in the app: made afresh next time
+        else if (!id) state.folderId = null; // the folder may be gone: looked up again next time
+        problems.push(`Hevy wouldn't take the routine ${JSON.stringify(routine.title)} (${e.message})`);
+      }
+    }
+  } catch (err) {
+    problems.push(err instanceof HevyError ? err.message : `Putting routines into Hevy stopped: ${err?.message ?? err}`);
+  }
+  state.lastError = problems.length ? scrub(problems.join('; ')) : null;
+  store.putGym('library-state', state, 'planner');
+  return state;
+}
+return { LIBRARY_FOLDER, syncLibrary };
 })();
 
 // ---- planner/health.js
@@ -11701,6 +11940,7 @@ const { at } = __planner_time;
 const { tagPrompt, readArea } = __planner_tag;
 const { syncHevy } = __planner_hevy;
 const { syncRoutines } = __planner_routines;
+const { syncLibrary } = __planner_library;
 const { syncHealth } = __planner_health;
 const { recordShifts } = __planner_work;
 const { recordUpcoming } = __planner_hours;
@@ -11984,9 +12224,11 @@ function createPlanner({
     put('HEVY_TRIED', now().getTime());
     const s = await syncHevy({ fetch, key, store, now, dayStartHour: dayStartHour(), scrub: clean });
     if (s.lastError) { log(`Hevy: ${s.lastError}`); return; }
-    // Then the coach's sessions into Hevy as routines (the only thing written there).
+    // Then the coach's sessions into Hevy as routines, and the routines George keeps.
     const r = await syncRoutines({ fetch, key, store, now, dayStartHour: dayStartHour(), scrub: clean });
     if (r.lastError) log(`Hevy routines: ${r.lastError}`);
+    const l = await syncLibrary({ fetch, key, store, now, scrub: clean });
+    if (l.lastError) log(`Hevy standing routines: ${l.lastError}`);
   }
 
   // Google Health after Hevy, so its records can tell which of its runs Hevy already has. Hourly:

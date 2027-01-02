@@ -240,7 +240,8 @@ sessions. He's training for more cardio while still progressing his
 squat and bench, with his back first.
 
 - **He runs his own routines** (his Bars A/B in Hevy) in the usual two-hour Gym blocks. Never use
-  the `session` op and never touch Hevy: when he asks about training, read `reference gym` first (it
+  the `session` op and never touch the routines he made. When he asks
+  you for a routine in Hevy, the `routine` op makes one (reference.md). When he asks about training, read `reference gym` first (it
   ends with his own rules, from his private notes) and answer in the chat, in words.
 - **The morning back answer** (`back`): read it before any hinge or heavy squat.
 - **Set up with him:** a weekly target in minutes (`{"op": "target", "title": "Cardio", "target":

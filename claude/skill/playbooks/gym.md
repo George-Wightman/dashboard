@@ -22,13 +22,14 @@ key lives in the planner script's Script properties as `HEVY_KEY`, and only Geor
 - **He** runs his own routines in Hevy (his Bars A/B), in the usual Gym blocks on his calendar. Those
   blocks stay two hours: he likes the slack to get there, train, get home and eat.
 - **You** read `gym` and `back`, tell him how it's going, and answer when he asks about training, in
-  the chat, in words. You don't write sessions: never use the `session` op, and never touch Hevy.
+  the chat, in words. You don't write sessions: never use the `session` op, and never touch the routines he made.
   A change to a routine is his to make in Hevy.
 - **The planner** copies his Hevy workouts into the dashboard: a workout ticks the Gym habit and moves
   the Gym block to when he trained.
 - **The app** asks the back question in Start the day and shows his lifts.
 
-You never write a workout, and you never change a routine: those are his.
+You never write a workout, and you never change a routine he made. Only when he asks you for a routine in
+Hevy, make one with the `routine` op (`reference`).
 
 ## His rules. Not optional.
 
