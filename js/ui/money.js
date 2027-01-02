@@ -288,7 +288,7 @@ function hoursBlock(ctx, doc, today) {
       stat(`${s.weeklyAverage} h`, 'a week, last 8 weeks')),
     open ? periodDetail(ctx, s, today) : null,
     // The same chart as the Pay tile's, wider: weeks worked, this one, and the weeks booked ahead.
-    weeksChart(doc, today, { wide: true }),
+    weeksChart(doc, today, ctx.money?.() ?? null, { wide: true }),
     s.slips.length ? fold('Payslips against your calendar and RotaCloud',
       h('table', { class: 'mo-table mo-slips' }, h('thead', {}, h('tr', {}, h('th', {}, 'Paid'), h('th', { class: 'n' }, 'Hours'), h('th', { class: 'n' }, 'Calendar'), h('th', { class: 'n' }, 'RotaCloud'), h('th', { class: 'n' }, 'Net'))),
         h('tbody', {}, [...s.slips].reverse().map((p) => h('tr', {},
