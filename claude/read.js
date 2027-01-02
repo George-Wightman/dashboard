@@ -27,6 +27,7 @@ import { duolingoStatusLine } from '../js/duolingo.js';
 import { connections } from '../js/connections.js';
 import { hebrewPingsLine } from '../js/hebrew-voice.js';
 import { mealsOn, dayProtein, weekKcal, fuelSettings, maintenanceVerdict, MAX_TRIES, batches, batchEaten, batchServings, BATCH_DAYS, mealValue, macroGap, dayBalance, weekBalance } from '../js/food.js';
+import { libraryOf, libraryState } from '../js/library.js';
 import { BACK, backScores, sessionTasks, sessionLines, routinesOf, routineFor, sessionWorkout, readyMarks } from '../js/coach.js';
 
 // A row's notes, on their own indented line under it.
@@ -502,6 +503,13 @@ function sessionBlock(doc, day) {
   }
   const { lastError } = routinesOf(doc);
   if (lastError) out.push(`Putting sessions into Hevy failed: ${lastError}`);
+  const kept = Object.entries(libraryOf(doc));
+  if (kept.length) {
+    const state = libraryState(doc);
+    out.push('Routines he keeps in Hevy (the `routine` op):');
+    for (const [key, r] of kept) out.push(`  ${q(r.title)} [${key}]: ${r.exercises.length} exercises · ${state.byKey?.[key] ? `in Hevy since ${dayName(state.byKey[key].at.slice(0, 10), day)}` : 'waiting for the planner to put it into Hevy'}`);
+    if (state.lastError) out.push(`  Putting them into Hevy failed: ${state.lastError}`);
+  }
   const ready = [];
   for (const t of sessionTasks(doc, addDays(day, -13), day)) {
     const w = sessionWorkout(doc, t);

@@ -12,6 +12,7 @@ import {
 import { daysBetween } from '../js/dates.js';
 import { gymConfig, gymHabitId, templatesOf, liftSummary, measureText } from '../js/gym.js';
 import { checkSession, notesWith } from '../js/coach.js';
+import { checkRoutine, libraryOf } from '../js/library.js';
 import { NOTES_MAX } from '../js/parse.js';
 import { FLAG_TEXT_MAX, FLAG_KINDS } from '../js/flags.js';
 import { resolveId, shortId } from './ids.js';
@@ -1050,6 +1051,22 @@ function session(store, op) {
   return tagged(`Added session ${q(s.name)} on ${dayName(rec.date, today)}${time ? ` at ${time}` : ''} ${count}`, rec.id);
 }
 
+// A routine George keeps in Hevy (js/library.js), by a key of Claude's: made, or replaced whole. Only when
+// he asks for one: replacing it overwrites what he has changed in it in Hevy himself.
+function routine(store, op) {
+  const key = String(op.key ?? '').trim();
+  if (!/^[a-z0-9][a-z0-9-]{0,39}$/.test(key)) throw new Error('routine needs a key of small letters, digits and dashes, like "upper-band"');
+  const doc = store.doc();
+  const templates = templatesOf(doc);
+  if (!Object.keys(templates).length) throw new Error("Hevy's exercise list isn't on the dashboard yet — the planner fetches it on its next run once HEVY_KEY is set (see `gym`)");
+  const kept = libraryOf(doc);
+  const r = checkRoutine(op.routine, templates);
+  const clash = Object.entries(kept).find(([k, v]) => k !== key && v.title.toLowerCase() === r.title.toLowerCase());
+  if (clash) throw new Error(`There is already a routine called ${q(r.title)} [${clash[0]}]`);
+  store.putGym('library', { routines: { ...kept, [key]: r } }, CLAUDE);
+  return `${kept[key] ? 'Changed' : 'Added'} the Hevy routine ${q(r.title)} [${key}] (${r.exercises.length} exercises) — the planner puts it into Hevy within about 10 minutes`;
+}
+
 // What each op actually reads. A key that isn't here is dropped without a word, which is the worst
 // thing that can happen to a model working from a half-remembered shape: it reports a length it
 // never set and George never finds out. planner and gym check their own fields and say so
@@ -1058,6 +1075,7 @@ export const FIELDS = {
   details: ['id', 'set'],
   meal: ['id', 'protein', 'kcal', 'why', 'remove', 'day', 'time', 'slot', 'usual', 'fuel', 'log', 'batch', 'share', 'of', 'over', 'items', 'name', 'plants', 'carbs', 'fat', 'fibre', 'sugar', 'veg', 'fruit', 'oilyFish'],
   session: ['id', 'date', 'time', 'title', 'session'],
+  routine: ['key', 'routine'],
   rule: ['id', 'title', 'enabled', 'definition'],
   report: ['id', 'answers', 'day', 'complete', 'reported', 'reportId'],
   review: ['id'],
@@ -1173,7 +1191,7 @@ export const OPS = {
   done: (store, op) => tick(store, op, true),
   undone: (store, op) => tick(store, op, false),
   log, edit, archive, accept, dismiss, flag, handoff, undo, planner, off, brief, countdown, gym,
-  details, rule, report, review, meal, session, eu, hours, back, close, morning,
+  details, rule, report, review, meal, session, routine, eu, hours, back, close, morning,
 };
 
 // undo marks the change it undoes rather than being logged as a change of its own; a handoff

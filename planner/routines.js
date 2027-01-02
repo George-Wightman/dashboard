@@ -1,7 +1,7 @@
 // The coach's sessions into Hevy, for the planner's run: each session Claude wrote on a dated task
 // (js/coach.js) for the coming 7 days becomes a routine in George's "Dashboard" folder, so he
-// starts it in Hevy with the weights filled in. The only thing the planner ever writes to Hevy, and
-// only in that folder. Hevy's API can't delete a routine, so they're a small pool: a routine whose
+// starts it in Hevy with the weights filled in. This only writes
+// in that folder; the routines he keeps are planner/library.js's. Hevy's API can't delete a routine, so they're a small pool: a routine whose
 // session has passed or gone is rewritten for the next one, and one he deleted in the app is
 // noticed (a daily look-up) and made again. The pool is the `gym` record
 // `routines`; a failure is a sentence in it and never stops the planner.
@@ -16,9 +16,9 @@ export const FOLDER = 'Dashboard';
 const WINDOW_DAYS = 7;
 const FOLDER_PAGES = 10;
 
-class HevyError extends Error {}
+export class HevyError extends Error {}
 
-async function call(fetch, key, method, path, body) {
+export async function call(fetch, key, method, path, body) {
   let res;
   try {
     res = await fetch(`${HEVY}${path}`, {
@@ -29,9 +29,12 @@ async function call(fetch, key, method, path, body) {
   } catch {
     throw new HevyError("Couldn't reach Hevy");
   }
-  if (res.status === 401 || res.status === 403) throw new HevyError("Hevy refused the key — check HEVY_KEY in the planner script's properties");
   let data = null;
   try { data = await res.json(); } catch { /* answered without JSON */ }
+  // A 403 is the key's, unless Hevy says it's one of its limits (custom exercises, routines).
+  if (res.status === 401 || (res.status === 403 && !/limit/i.test(String(data?.error ?? '')))) {
+    throw new HevyError("Hevy refused the key — check HEVY_KEY in the planner script's properties");
+  }
   if (!res.ok) {
     const said = typeof data?.error === 'string' ? `: ${data.error.slice(0, 200)}` : '';
     const err = new HevyError(`it answered ${res.status}${said}`);
@@ -44,16 +47,16 @@ async function call(fetch, key, method, path, body) {
 
 // Hevy saying it has no such routine (he deleted it in the app) — not any 404, which a wrong path
 // or a missing folder answers too.
-const gone = (e) => e?.status === 404 && /\broutine\b(?! folder)[^.]*\bnot found\b/i.test(e.said ?? '');
+export const gone = (e) => e?.status === 404 && /\broutine\b(?! folder)[^.]*\bnot found\b/i.test(e.said ?? '');
 
 // Hevy answers a routine write with { routine: [ {...} ] } (a list of one), a folder with
 // { routine_folder: {...} }; either may come as a bare object.
-const first = (v) => (Array.isArray(v) ? v[0] : v);
+export const first = (v) => (Array.isArray(v) ? v[0] : v);
 
 export const routineTitle = (session, day) => `${session.name} · ${shortWeekday(day)} ${shortDate(day)}`;
 
 // A short fingerprint of what Hevy was last sent for a routine, so an unchanged session isn't sent again.
-function hash(text) {
+export function hash(text) {
   let h = 5381;
   for (let i = 0; i < text.length; i++) h = ((h * 33) ^ text.charCodeAt(i)) >>> 0;
   return h.toString(36);
@@ -71,15 +74,15 @@ async function strays(fetch, key, folderId, known) {
   return out;
 }
 
-async function findFolder(fetch, key) {
+export async function findFolder(fetch, key, title = FOLDER) {
   for (let page = 1, count = 1; page <= count && page <= FOLDER_PAGES; page++) {
     const r = await call(fetch, key, 'GET', `/routine_folders?page=${page}&pageSize=10`);
-    const hit = (r?.routine_folders ?? []).find((f) => String(f?.title ?? '').trim() === FOLDER);
+    const hit = (r?.routine_folders ?? []).find((f) => String(f?.title ?? '').trim() === title);
     if (hit) return hit.id;
     count = Math.max(0, Math.floor(Number(r?.page_count) || 0));
   }
-  const made = first((await call(fetch, key, 'POST', '/routine_folders', { routine_folder: { title: FOLDER } }))?.routine_folder);
-  if (made?.id == null) throw new HevyError("Hevy's reply to making the Dashboard folder didn't make sense");
+  const made = first((await call(fetch, key, 'POST', '/routine_folders', { routine_folder: { title } }))?.routine_folder);
+  if (made?.id == null) throw new HevyError("Hevy's reply to making the " + title + " folder didn't make sense");
   return made.id;
 }
 

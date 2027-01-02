@@ -52,6 +52,8 @@ export class FakeHevy {
     this.routines = new Map();
     this.n = 0;
     this.refuseFolder = null; // a folder id a new routine is refused for (deleted in the app)
+    this.refuseExercise = null; // what a new exercise is answered with, when set
+    this.hideMade = false; // Hevy slow to list the exercises made
     this.refuse = null; // a { status, body } every routine write answers with, when set
   }
 
@@ -75,6 +77,12 @@ export class FakeHevy {
         const folder = { id: 100 + this.folders.length, index: this.folders.length, title: data.routine_folder.title };
         this.folders.push(folder);
         return { status: 201, body: { routine_folder: folder } };
+      }
+      if (method === 'POST' && u.pathname === '/v1/exercise_templates') {
+        if (this.refuseExercise) return this.refuseExercise;
+        const id = `made-${++this.n}`;
+        if (!this.hideMade) this.templates[id] = [data.exercise.title, data.exercise.exercise_type, data.exercise.muscle_group];
+        return { status: 200, body: { id } };
       }
       if (method === 'POST' && u.pathname === '/v1/routines') {
         if (data.routine.folder_id === this.refuseFolder) return { status: 404, body: { error: 'Routine folder not found' } };

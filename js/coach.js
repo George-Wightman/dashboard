@@ -58,7 +58,7 @@ export function notesWith(item, session) {
 
 const words = (s) => new Set(norm(s).replace(/[()]/g, ' ').split(/[^a-z0-9]+/).filter(Boolean));
 
-function closest(name, templates, count = 3) {
+export function closestExercises(name, templates, count = 3) {
   const want = words(name);
   return Object.values(templates)
     .map((t) => ({ title: t[0], score: [...words(t[0])].filter((w) => want.has(w)).length }))
@@ -74,7 +74,7 @@ function checkExercise(ex, i, byTitle, templates) {
   if (typeof ex.name !== 'string' || !ex.name.trim()) throw new Error(`${at} needs a name`);
   const hit = byTitle.get(norm(ex.name));
   if (!hit) {
-    const near = closest(ex.name, templates);
+    const near = closestExercises(ex.name, templates);
     throw new Error(`"${ex.name.trim()}" isn't one of Hevy's exercises.${near.length ? ` Closest: ${near.join(', ')}` : ''}`);
   }
   const [tpl, title] = hit;

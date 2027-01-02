@@ -409,13 +409,30 @@ there; later ones are a visit he's planning. `"clear": true` unmarks them instea
 day his plans go over 90, if they do. Tell him when they do, and when he'd have days back.
 
 ### `gym`
-Hevy's settings on the dashboard (nothing is ever sent to Hevy). `{"op": "gym", "cardioQuota":
+Hevy's settings on the dashboard (nothing here is sent to Hevy). `{"op": "gym", "cardioQuota":
 "Cardio"}` — the weekly target (in minutes, by title or id) that workouts' cardio minutes count
 towards; `null` unlinks it. `{"op": "gym", "liftTargets": {"Squat (Barbell)": 120}}` — a target in the
 exercise's own unit (estimated 1RM kg for a lift, reps for "Pull Up", seconds for a hold), one per op,
 `null` removes it. `{"op": "gym", "keyLifts": ["Squat (Barbell)",
 "Bench Press (Barbell)", "Deadlift (Barbell)"]}` — the lifts that lead whenever he's been doing them in the last four weeks (Hevy's exercise names).
 `{"op": "gym", "habit": "Gym"}` — the habit a workout ticks (by id or the start of its title).
+
+### `routine`
+A routine George keeps in Hevy and starts whenever he likes, with no day and no task. **Only when he asks for
+one.** The planner puts it in his "My routines" folder in Hevy within about 10 minutes; `gym` says when it's there.
+
+    {"op": "routine", "key": "upper-band", "routine": {
+      "title": "Upper band", "note": "Red = 11 kg, purple = 27 kg.",
+      "exercises": [
+        {"name": "Chest Press (Band)", "sets": 4, "repRange": [10, 15], "kg": 27, "restSec": 90, "note": "Purple."},
+        {"name": "Seated Row (Band)", "sets": 4, "repRange": [10, 15], "kg": 27,
+         "make": {"type": "weight_reps", "muscle": "upper_back", "other": ["biceps"], "equipment": "resistance_band"}},
+        {"name": "Side Plank", "sets": 3, "seconds": 30}]}}
+
+`key` is your own name for it: the same key again replaces the whole routine, **and overwrites anything he changed
+in it in Hevy**, so ask him first. Up to 30 exercises. `name` is Hevy's own; one Hevy doesn't have needs `make`
+(`type` is `weight_reps`, `reps_only` or `duration`) and is added to his exercises once. Hevy's API can't delete, so
+get the names right. Timed exercises take `seconds`, the rest `repRange`; only weighted ones take `kg`.
 
 ### `session`
 **Don't use it.** Since Nov 2026 he runs his own routines in Hevy; this is kept only for old records.

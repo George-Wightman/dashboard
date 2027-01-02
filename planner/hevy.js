@@ -1,6 +1,6 @@
 // Hevy, for the planner's run: George's workouts copied into the dashboard's `gym` map, and the
 // ticks and cardio minutes they give. Read only — nothing is sent to Hevy here but the key, in its
-// header (the coach's routines are written by planner/routines.js). `fetch` is the app's (in Apps Script, planner/shims.js's, over UrlFetchApp). A failure is
+// header (routines are written by planner/routines.js and planner/library.js). `fetch` is the app's (in Apps Script, planner/shims.js's, over UrlFetchApp). A failure is
 // kept as a sentence in the gym's status for the dashboard and never stops the planner.
 
 import {
