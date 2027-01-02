@@ -1,5 +1,5 @@
 // The home screen's three Money tiles (docs/superpowers/specs/2026-12-09-money-first-home-design.md):
-// Pay (the next pay, its hours done, booked and projected), Forecast to London (where he'll be on
+// Pay (the next pay, its hours done and booked), Forecast to London (where he'll be on
 // the start date, as a line that shows how sure each stretch is) and Spending (the latest statement
 // month against a usual one). Each opens its slice of the old Money view (js/ui/money.js) with ⤢.
 
@@ -7,7 +7,7 @@ import { h } from './dom.js';
 import { svg } from './svg.js';
 import { shortWeekday } from '../dates.js';
 import { gbp, categoryLabel, startDay } from '../money.js';
-import { hoursSummary, ordinal } from '../hours.js';
+import { hoursSummary } from '../hours.js';
 import { forecastSettings, runForecast } from '../forecast.js';
 import { payTile, forecastLine, forecastRange, freshness, spendingTile, weeklyHours, spendingMonths, smoothSegments } from '../home-money.js';
 import { catColour } from './money.js';
@@ -18,9 +18,6 @@ const dayMonth = (d) => `${Number(d.slice(8, 10))} ${monthName(d.slice(0, 7))}`;
 const pounds = (n) => gbp(Math.round(n * 100));
 const hrs = (n) => `${Number.isInteger(n) ? n : n.toFixed(1)} h`;
 const hero = (number, caption) => h('p', { class: 'tile-hero' }, h('span', { class: 'tile-num' }, number), h('span', { class: 'tile-cap' }, caption));
-const usualHours = (money, doc, today) => {
-  try { return forecastSettings(money, doc).hours; } catch { return hoursSummary(doc, today).weeklyAverage; }
-};
 
 // A small bar chart for a tile's foot: one bar a column, each stacked from `parts` ({ n, cls }), an
 // optional figure over it, a label under some, and a dashed line across at `line` ({ n, label }).
@@ -58,9 +55,9 @@ function barChart({ bars, line = null, aria, W = 300, H = 104 }) {
 const footHead = (text, line) => h('p', { class: 'hm-foot-head' }, h('span', {}, text),
   line ? h('span', { class: 'hm-ref-key' }, svg('svg', { viewBox: '0 0 18 6', class: 'hm-sample' }, svg('line', { x1: 0, y1: 3, x2: 18, y2: 3, class: 'hm-ref' })), line.label) : null);
 
-// Hours week by week, the weeks ahead as booked so far, against the hours he's set: at the foot of
-// the Pay tile, and wider (more weeks, each week's hours over its bar) on the Pay page.
-export function weeksChart(doc, today, usual, { wide = false } = {}) {
+// Hours week by week, the weeks ahead as booked so far: at the foot of the Pay tile,
+// and wider (more weeks, each week's hours over its bar) on the Pay page.
+export function weeksChart(doc, today, { wide = false } = {}) {
   const weeks = wide ? weeklyHours(doc, today, 11, 4) : weeklyHours(doc, today);
   const every = wide ? 2 : 3;
   const bars = weeks.map((w, i) => ({
@@ -71,24 +68,15 @@ export function weeksChart(doc, today, usual, { wide = false } = {}) {
     title: `Week of ${dayMonth(w.start)}: ${hrs(w.done)} done${w.booked ? `, ${hrs(w.booked)} booked` : ''}`,
     divide: w.periodFrom ? `Pay period from ${dayMonth(w.periodFrom)}` : null,
   }));
-  const line = usual > 0 ? { n: usual, label: `your set ${hrs(usual)}` } : null;
   return h('div', { class: 'hm-foot' },
-    footHead('Hours a week', line),
-    barChart({ bars, line, aria: `Hours each week: ${weeks.map((w) => hrs(w.done + w.booked)).join(', ')}`, ...(wide ? { W: 640, H: 150 } : {}) }));
-}
-
-// The Pay page's chart: his set hours come from the forecast's settings, as on the tile.
-export function payPageChart(ctx, doc, today) {
-  return weeksChart(doc, today, usualHours(ctx.money?.() ?? null, doc, today), { wide: true });
+    footHead('Hours a week'),
+    barChart({ bars, aria: `Hours each week: ${weeks.map((w) => hrs(w.done + w.booked)).join(', ')}`, ...(wide ? { W: 640, H: 150 } : {}) }));
 }
 
 export function renderPayTile(ctx, { openPay } = {}) {
   const doc = ctx.store.doc();
   const today = ctx.store.today();
-  const money = ctx.money?.() ?? null;
-  const usual = usualHours(money, doc, today);
-  const p = payTile(doc, today, usual);
-  const all = p.done + p.booked + (p.projected?.hours ?? 0);
+  const p = payTile(doc, today);
   const part = (cls, n) => (n > 0 ? h('i', { class: cls, style: `flex: ${n} 1 0` }) : null);
   // What he's earned leads. With nothing worked yet this period, what's booked does; with nothing
   // booked either, the last payslip: never a bare £0.
@@ -102,19 +90,15 @@ export function renderPayTile(ctx, { openPay } = {}) {
           : hero(pounds(0), `earned ${forMonth}`);
   return h('div', { class: 'tile-stack hm-pay' },
     lead,
-    all > 0 ? h('div', { class: 'hm-bar', role: 'img', 'aria-label': `${hrs(p.done)} ${p.paid ? 'paid' : 'done'}${p.booked ? `, ${hrs(p.booked)} booked` : ''}${p.projected ? `, about ${hrs(p.projected.hours)} more at your usual hours` : ''}` },
-      part('hm-done', p.done), part('hm-booked', p.booked), part('hm-proj', p.projected?.hours ?? 0)) : null,
+    p.done + p.booked > 0 ? h('div', { class: 'hm-bar', role: 'img', 'aria-label': `${hrs(p.done)} ${p.paid ? 'paid' : 'done'}${p.booked ? `, ${hrs(p.booked)} booked` : ''}` },
+      part('hm-done', p.done), part('hm-booked', p.booked)) : null,
     p.paid ? h('div', { class: 'hm-key' }, h('span', {}, h('b', { class: 'hm-done' }), `${hrs(p.hours)} ${p.paid.day <= today ? 'paid' : 'to be paid'} on ${payday}`))
       : h('div', { class: 'hm-key' },
         h('span', {}, h('b', { class: 'hm-done' }), `${hrs(p.done)} done`),
         p.booked > 0 ? h('span', {}, h('b', { class: 'hm-booked' }), `${hrs(p.booked)} booked`) : null),
     !p.paid && p.net != null && p.hours > 0 ? h('p', { class: 'hm-note' }, p.booked > 0 && p.done > 0 ? `${pounds(p.net)} on ${payday} with the booked shifts` : `Paid on ${payday}`) : null,
-    p.projected
-      ? h('p', { class: 'hm-note' }, h('b', { class: 'hm-proj' }),
-        `+ about ${p.projected.net != null ? pounds(p.projected.net) : hrs(p.projected.hours)} if you work your usual ${hrs(usual)} a week to the ${ordinal(Number(p.to.slice(8, 10)))}`)
-      : null,
     p.slipMissing ? h('button', { type: 'button', class: 'mo-link hm-slip', onclick: () => { ctx.ui.slipOpen = true; openPay?.(); } }, `Add ${monthName(p.slipMissing)}'s payslip`) : null,
-    weeksChart(doc, today, usual));
+    weeksChart(doc, today));
 }
 
 // The forecast's line: time across, pot up; each stretch drawn as sure as it is. Behind it, from

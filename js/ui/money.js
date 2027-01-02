@@ -12,7 +12,7 @@ import { shortDate, shortWeekday, addDays, daysInMonth } from '../dates.js';
 import { moneySummary, compare, gbp, startDay, START_ID, categoryLabel, inOut, wherePlaces, isCovered, UNNAMED, ONE_OFF_CATS, lastCovered } from '../money.js';
 import { hoursSummary, ordinal, periodEndId, prevMonth, payslipId } from '../hours.js';
 import { forecastParts } from './forecast.js';
-import { freshnessLine, payPageChart } from './home-money.js';
+import { freshnessLine, weeksChart } from './home-money.js';
 import { payTile } from '../home-money.js';
 import { addStatementsButton, importView, moveConfirm, moveSelect, shopsBlock, undoLine } from './statements.js';
 
@@ -288,7 +288,7 @@ function hoursBlock(ctx, doc, today) {
       stat(`${s.weeklyAverage} h`, 'a week, last 8 weeks')),
     open ? periodDetail(ctx, s, today) : null,
     // The same chart as the Pay tile's, wider: weeks worked, this one, and the weeks booked ahead.
-    payPageChart(ctx, doc, today),
+    weeksChart(doc, today, { wide: true }),
     s.slips.length ? fold('Payslips against your calendar and RotaCloud',
       h('table', { class: 'mo-table mo-slips' }, h('thead', {}, h('tr', {}, h('th', {}, 'Paid'), h('th', { class: 'n' }, 'Hours'), h('th', { class: 'n' }, 'Calendar'), h('th', { class: 'n' }, 'RotaCloud'), h('th', { class: 'n' }, 'Net'))),
         h('tbody', {}, [...s.slips].reverse().map((p) => h('tr', {},
@@ -360,7 +360,7 @@ function paidBlock(p, today) {
 export function renderPayBig(ctx) {
   const doc = ctx.store.doc();
   const today = ctx.store.today();
-  const p = payTile(doc, today, 0);
+  const p = payTile(doc, today);
   const s = moneySummary(ctx.money?.() ?? null, doc, today);
   return h('div', { class: 'big money' },
     p.paid ? paidStats(p.paid, today) : h('div', { class: 'mo-stats' },

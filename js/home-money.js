@@ -11,29 +11,25 @@ const monthOf = (day) => day.slice(0, 7);
 const monthEnd = (m) => `${m}-${String(daysInMonth(`${m}-01`)).padStart(2, '0')}`;
 const daysBetween = (a, b) => Math.round((Date.parse(b) - Date.parse(a)) / 86400000);
 
-// Pay: the next pay and its hours, split into done, booked and (only when the booked shifts stop
-// before the period's end) projected at his usual hours a week. Projected is never in `net`.
-// `earned` is what the hours done so far come to. Once this period's payslip is in, `paid` is what it
-// says (paidPeriod) and nothing is projected: the tile shows that, never £0.
+// Pay: the next pay and its hours, split into done and booked: only shifts in the calendar, never a
+// guess at hours not booked yet (that's the forecast's job). `earned` is what the hours done so far
+// come to. Once this period's payslip is in, `paid` is what it says (paidPeriod): the tile shows that,
+// never £0.
 // Once a payday has passed with no payslip typed in, the tile moves on to the period after it and
 // says which payslip is missing. Money in pounds, as hoursSummary has it.
-export function payTile(doc, today, hoursPerWeek) {
+export function payTile(doc, today) {
   const h = hoursSummary(doc, today);
   const c = h.current, e = h.expected;
   const take = (hours) => { const g = grossFor(hours, h.pay); return g == null ? null : round2(g * (h.ratio ?? 1)); };
   const paid = paidPeriod(doc, today, h);
-  if (paid) return { period: c.period, to: c.to, payday: paid.day, net: paid.net, earned: paid.net, hours: paid.hours, done: paid.hours, booked: 0, projected: null, slipMissing: null, paid };
+  if (paid) return { period: c.period, to: c.to, payday: paid.day, net: paid.net, earned: paid.net, hours: paid.hours, done: paid.hours, booked: 0, slipMissing: null, paid };
   const slipMissing = e.payday < today ? e.period : null;
   if (!slipMissing && e.period !== c.period) {
     // A period already over, still to be paid: all done, nothing to come.
-    return { period: e.period, to: e.to, payday: e.payday, net: e.net, earned: e.net, hours: e.hours, done: e.hours, booked: 0, projected: null, slipMissing: null, paid: null };
+    return { period: e.period, to: e.to, payday: e.payday, net: e.net, earned: e.net, hours: e.hours, done: e.hours, booked: 0, slipMissing: null, paid: null };
   }
-  const lastBooked = c.shiftsToCome.reduce((m, s) => (s.day > m ? s.day : m), today);
-  const gap = Math.max(0, daysBetween(lastBooked, c.to));
-  const pHours = hoursPerWeek > 0 && gap > 0 ? round2((hoursPerWeek / 7) * gap) : 0;
   return {
     period: c.period, to: c.to, payday: c.payday, net: c.net, earned: take(c.done), hours: c.hours, done: c.done, booked: c.toCome,
-    projected: pHours > 0 ? { hours: pHours, net: take(pHours) } : null,
     slipMissing,
     paid: null,
   };
