@@ -18,35 +18,34 @@ function doc(recs, rate = 10) {
 // The December pay period runs 24 Nov – 23 Dec, paid Thu 31 Dec.
 const december = [shift('a', '2026-11-30', 5), shift('b', '2026-12-05', 5), shift('c', '2026-12-15', 4)];
 
-test('Pay: done and booked; the days after the last booked shift projected at his usual hours, kept apart', () => {
-  const p = payTile(doc(december), '2026-12-09', 7);
+test('Pay: done and booked only: hours not in the calendar are never guessed at', () => {
+  const p = payTile(doc(december), '2026-12-09');
   assert.equal(p.period, '2026-12');
   assert.equal(p.payday, '2026-12-31');
   assert.equal(p.done, 10);
   assert.equal(p.booked, 4);
-  assert.equal(p.net, 140); // 14 h at £10: projected hours never in it
-  assert.deepEqual(p.projected, { hours: 8, net: 80 }); // 16 Dec – 23 Dec, a day a day
+  assert.equal(p.net, 140); // 14 h at £10, though the period runs eight days past the last shift
+  assert.equal(p.hours, p.done + p.booked);
+  assert.ok(!('projected' in p));
   assert.equal(p.slipMissing, null);
 });
 
-test('Pay: a period booked to its last day has nothing projected; no rate gives hours only', () => {
-  assert.equal(payTile(doc([...december, shift('d', '2026-12-23', 3)]), '2026-12-09', 7).projected, null);
-  const noRate = payTile(doc(december, null), '2026-12-09', 7);
+test('Pay: no rate gives hours only', () => {
+  const noRate = payTile(doc(december, null), '2026-12-09');
   assert.equal(noRate.net, null);
   assert.equal(noRate.hours, 14);
-  assert.equal(noRate.projected.net, null);
 });
 
 test('Pay: once a payday passes with no payslip, it moves on and says which payslip is missing', () => {
   const slip = { id: payslipId('2026-11'), status: 'active', period: '2026-11', hours: 1, gross: 10, tax: 0, ni: 0, net: 10 };
   const recs = [slip, ...december, shift('e', '2026-12-28', 2)];
   // Before payday, the December pay (period over) shows, all done.
-  const before = payTile(doc(recs), '2026-12-27', 7);
+  const before = payTile(doc(recs), '2026-12-27');
   assert.equal(before.period, '2026-12');
   assert.equal(before.done, 14);
   assert.equal(before.booked, 0);
   // After it, January's pay, and December's payslip is missing.
-  const after = payTile(doc(recs), '2027-01-05', 7);
+  const after = payTile(doc(recs), '2027-01-05');
   assert.equal(after.period, '2027-01');
   assert.equal(after.slipMissing, '2026-12');
   assert.equal(after.done, 2);
@@ -195,7 +194,7 @@ test('smoothSegments: joins every point and never swings past a high or a low', 
 });
 
 test('Pay: what the hours done come to is kept apart from what is booked', () => {
-  const p = payTile(doc(december), '2026-12-09', 7);
+  const p = payTile(doc(december), '2026-12-09');
   assert.equal(p.earned, 100); // 10 h done at £10
   assert.equal(p.net, 140); // and 4 h booked
   assert.equal(p.paid, null);
@@ -204,14 +203,14 @@ test('Pay: what the hours done come to is kept apart from what is booked', () =>
 test("Pay: this period's payslip in shows what it paid, the hours it missed and what's booked next", () => {
   const slip = { id: payslipId('2026-12'), status: 'active', period: '2026-12', paid: '2026-12-18', hours: 11, gross: 110, tax: 0, ni: 0, net: 110 };
   const recs = [slip, ...december, shift('n', '2026-12-28', 2)];
-  const p = payTile(doc(recs), '2026-12-20', 7);
-  assert.deepEqual([p.period, p.earned, p.done, p.booked, p.projected, p.payday], ['2026-12', 110, 11, 0, null, '2026-12-18']);
+  const p = payTile(doc(recs), '2026-12-20');
+  assert.deepEqual([p.period, p.earned, p.done, p.booked, p.payday], ['2026-12', 110, 11, 0, '2026-12-18']);
   assert.deepEqual([p.paid.shiftHours, p.paid.missing, p.paid.missingGross], [14, 3, 30]);
   assert.deepEqual(p.paid.next, { period: '2027-01', hours: 2, net: 20, payday: '2027-01-29' });
   // Paid in full (or over): nothing missing.
   assert.equal(paidPeriod(doc([{ ...slip, hours: 15 }, ...december]), '2026-12-20').missing, 0);
   // The next period starts and it goes back to hours done and booked.
-  assert.equal(payTile(doc(recs), '2026-12-24', 7).paid, null);
+  assert.equal(payTile(doc(recs), '2026-12-24').paid, null);
 });
 
 test('drawsMonthEnd: not within days of the balance, unless it is the last', () => {
