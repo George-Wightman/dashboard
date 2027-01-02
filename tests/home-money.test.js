@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { payTile, paidPeriod, drawsMonthEnd, forecastLine, freshness, spendingTile, forecastRange, weeklyHours, spendingMonths, smoothSegments } from '../js/home-money.js';
+import { payTile, paidPeriod, drawsMonthEnd, forecastLine, freshness, spendingTile, forecastRange, weeklyHours, trimWeeks, spendingMonths, smoothSegments } from '../js/home-money.js';
 import { PAY_ID, payslipId, averageHours, quietHours } from '../js/hours.js';
 import { START_ID } from '../js/money.js';
 import { emptyMoney } from '../js/money.js';
@@ -148,6 +148,12 @@ test('weeklyHours: weeks back, this week split into done and booked, and booked 
     { start: '2026-12-07', done: 3, booked: 5, now: true, periodFrom: null },
     { start: '2026-12-14', done: 0, booked: 6, now: false, periodFrom: null },
   ]);
+});
+
+test('trimWeeks: unbooked weeks at the end go, all but the one after this', () => {
+  const ends = (recs) => trimWeeks(weeklyHours(doc(recs), '2026-12-09', 2, 3)).at(-1).start;
+  assert.equal(ends([]), '2026-12-14');
+  assert.equal(ends([shift('a', '2026-12-22', 4)]), '2026-12-21'); // and the empty week before it stays
 });
 
 test('weeklyHours: a pay period\'s start marks the break between weeks nearest it', () => {

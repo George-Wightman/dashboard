@@ -9,7 +9,7 @@ import { shortWeekday } from '../dates.js';
 import { gbp, categoryLabel, startDay } from '../money.js';
 import { hoursSummary } from '../hours.js';
 import { forecastSettings, runForecast } from '../forecast.js';
-import { payTile, forecastLine, forecastRange, freshness, spendingTile, weeklyHours, spendingMonths, smoothSegments } from '../home-money.js';
+import { payTile, forecastLine, forecastRange, freshness, spendingTile, weeklyHours, trimWeeks, spendingMonths, smoothSegments } from '../home-money.js';
 import { catColour } from './money.js';
 
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
@@ -20,8 +20,8 @@ const hrs = (n) => `${Number.isInteger(n) ? n : n.toFixed(1)} h`;
 const hero = (number, caption) => h('p', { class: 'tile-hero' }, h('span', { class: 'tile-num' }, number), h('span', { class: 'tile-cap' }, caption));
 
 // A small bar chart for a tile's foot: one bar a column, each stacked from `parts` ({ n, cls }), an
-// optional figure over it, a label under some, and a dashed line across at `line` ({ n, label }).
-function barChart({ bars, line = null, aria, W = 300, H = 104 }) {
+// optional figure over it (or at its foot, where the line can't cross it), a label under some, and a dashed line across at `line` ({ n, label }).
+function barChart({ bars, line = null, aria, figureAtBase = false, W = 300, H = 104 }) {
   const T = 14, B = 16, gap = W > 400 ? 8 : 4;
   const max = Math.max(...bars.map((b) => b.parts.reduce((t, p) => t + p.n, 0)), line?.n ?? 0, 1) * 1.08;
   const w = (W - gap * (bars.length - 1)) / bars.length;
@@ -37,7 +37,7 @@ function barChart({ bars, line = null, aria, W = 300, H = 104 }) {
     return svg('g', { class: b.now ? 'hm-now' : null },
       svg('title', {}, b.title),
       rects,
-      b.figure ? svg('text', { x: x + w / 2, y: Math.max(top - 3, 9), 'text-anchor': 'middle', class: 'hm-fig' }, b.figure) : null,
+      b.figure ? svg('text', { x: x + w / 2, y: figureAtBase && H - B - top >= 20 ? H - B - 6 : Math.max(top - 3, 9), 'text-anchor': 'middle', class: 'hm-fig' }, b.figure) : null,
       b.label ? svg('text', { x: x + w / 2, y: H - 3, 'text-anchor': 'middle', class: 'hm-axis' }, b.label) : null);
   });
   // A faint line in the gap before a bar that starts a new pay period, its date on hover.
@@ -55,22 +55,41 @@ function barChart({ bars, line = null, aria, W = 300, H = 104 }) {
 const footHead = (text, line) => h('p', { class: 'hm-foot-head' }, h('span', {}, text),
   line ? h('span', { class: 'hm-ref-key' }, svg('svg', { viewBox: '0 0 18 6', class: 'hm-sample' }, svg('line', { x1: 0, y1: 3, x2: 18, y2: 3, class: 'hm-ref' })), line.label) : null);
 
-// Hours week by week, the weeks ahead as booked so far: at the foot of the Pay tile,
-// and wider (more weeks, each week's hours over its bar) on the Pay page.
+// A bar chart drawn at the size of the space it's in, and again when that changes, so a tile has no
+// gap above it. The box takes the space left (.hm-fill); the chart sits on top, so it can't push it.
+function fillChart(opts) {
+  const box = h('div', { class: 'hm-fill' }, barChart(opts));
+  if (typeof ResizeObserver === 'function') {
+    new ResizeObserver(([e]) => {
+      const W = Math.round(e.contentRect.width), H = Math.round(e.contentRect.height);
+      if (W > 0 && H > 0) box.replaceChildren(barChart({ ...opts, W, H }));
+    }).observe(box);
+  }
+  return box;
+}
+
+// Hours week by week with each week's hours on its bar, the weeks ahead as booked so far, and a
+// line at what he has really averaged over the last eight full weeks (never his set forecast hours).
+// It fills the foot of the Pay tile, and is wider, with more weeks, on the Pay page.
 export function weeksChart(doc, today, { wide = false } = {}) {
-  const weeks = wide ? weeklyHours(doc, today, 11, 4) : weeklyHours(doc, today);
+  const figureAtBase = true;
+  const all = wide ? weeklyHours(doc, today, 11, 4) : weeklyHours(doc, today);
+  const weeks = wide ? all : trimWeeks(all);
+  const average = hoursSummary(doc, today).weeklyAverage;
+  const line = average > 0 ? { n: average, label: `your average, ${hrs(average)}` } : null;
   const every = wide ? 2 : 3;
+  const aria = `Hours each week: ${weeks.map((w) => hrs(w.done + w.booked)).join(', ')}${line ? `; ${line.label}` : ''}`;
   const bars = weeks.map((w, i) => ({
     now: w.now,
     parts: [{ n: w.done, cls: 'hm-b-done' }, { n: w.booked, cls: 'hm-b-booked' }],
-    figure: wide && w.done + w.booked > 0 ? String(Math.round(w.done + w.booked)) : null,
+    figure: w.done + w.booked > 0 ? String(Math.round(w.done + w.booked)) : null,
     label: w.now ? 'now' : (i - weeks.findIndex((x) => x.now)) % every === 0 ? dayMonth(w.start) : null,
     title: `Week of ${dayMonth(w.start)}: ${hrs(w.done)} done${w.booked ? `, ${hrs(w.booked)} booked` : ''}`,
     divide: w.periodFrom ? `Pay period from ${dayMonth(w.periodFrom)}` : null,
   }));
   return h('div', { class: 'hm-foot' },
-    footHead('Hours a week'),
-    barChart({ bars, aria: `Hours each week: ${weeks.map((w) => hrs(w.done + w.booked)).join(', ')}`, ...(wide ? { W: 640, H: 150 } : {}) }));
+    footHead('Hours a week', line),
+    wide ? barChart({ bars, line, aria, figureAtBase, W: 640, H: 150 }) : fillChart({ bars, line, aria, figureAtBase }));
 }
 
 export function renderPayTile(ctx, { openPay } = {}) {
@@ -89,14 +108,18 @@ export function renderPayTile(ctx, { openPay } = {}) {
         : last ? hero(pounds(last.net), `earned for ${monthName(last.period)}`)
           : hero(pounds(0), `earned ${forMonth}`);
   return h('div', { class: 'tile-stack hm-pay' },
-    lead,
+    // What he'll be paid with the booked shifts sits beside what he's earned, which leaves the chart the room.
+    !p.paid && p.net != null && p.done > 0 && p.booked > 0
+      ? h('div', { class: 'hm-heroes' }, lead,
+        h('p', { class: 'hm-lowest' }, h('span', { class: 'hm-mid' }, pounds(p.net)), h('span', { class: 'tile-cap' }, `with booked, ${payday}`)))
+      : lead,
     p.done + p.booked > 0 ? h('div', { class: 'hm-bar', role: 'img', 'aria-label': `${hrs(p.done)} ${p.paid ? 'paid' : 'done'}${p.booked ? `, ${hrs(p.booked)} booked` : ''}` },
       part('hm-done', p.done), part('hm-booked', p.booked)) : null,
     p.paid ? h('div', { class: 'hm-key' }, h('span', {}, h('b', { class: 'hm-done' }), `${hrs(p.hours)} ${p.paid.day <= today ? 'paid' : 'to be paid'} on ${payday}`))
       : h('div', { class: 'hm-key' },
         h('span', {}, h('b', { class: 'hm-done' }), `${hrs(p.done)} done`),
         p.booked > 0 ? h('span', {}, h('b', { class: 'hm-booked' }), `${hrs(p.booked)} booked`) : null),
-    !p.paid && p.net != null && p.hours > 0 ? h('p', { class: 'hm-note' }, p.booked > 0 && p.done > 0 ? `${pounds(p.net)} on ${payday} with the booked shifts` : `Paid on ${payday}`) : null,
+    !p.paid && p.net != null && p.hours > 0 && !(p.done > 0 && p.booked > 0) ? h('p', { class: 'hm-note' }, `Paid on ${payday}`) : null,
     p.slipMissing ? h('button', { type: 'button', class: 'mo-link hm-slip', onclick: () => { ctx.ui.slipOpen = true; openPay?.(); } }, `Add ${monthName(p.slipMissing)}'s payslip`) : null,
     weeksChart(doc, today));
 }

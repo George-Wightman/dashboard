@@ -149,6 +149,14 @@ export function spendingTile(money) {
   return { month, total: total(spend), cats, usual, partial: !a.full, to: coveredTo };
 }
 
+// Weeks with nothing booked yet at the end of the chart are empty space: keep only next week's.
+export function trimWeeks(weeks) {
+  const now = weeks.findIndex((w) => w.now);
+  let n = weeks.length;
+  while (n > now + 2 && !weeks[n - 1].done && !weeks[n - 1].booked) n--;
+  return weeks.slice(0, n);
+}
+
 // Pay's chart: his hours week by week (Monday to Sunday), `back` weeks before this one, this one, and
 // `ahead` weeks after it. `done` is worked (today's shifts count as done), `booked` is still to come.
 export function weeklyHours(doc, today, back = 9, ahead = 3) {
